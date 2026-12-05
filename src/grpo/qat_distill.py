@@ -8,6 +8,7 @@ import json
 import copy
 import re
 from dataclasses import dataclass, field
+from itertools import islice
 from pathlib import Path
 from typing import Optional
 from tqdm import tqdm
@@ -483,7 +484,11 @@ def main(args: QATScriptArguments, model_args: ModelConfig, dataset_args: Datase
     accelerator = Accelerator(
         gradient_accumulation_steps=args.gradient_accumulation_steps,
         mixed_precision="bf16",
+        step_scheduler_with_optimizer=False,
     )
+    accumulation = args.gradient_accumulation_steps
+    if accumulation < 1 or args.per_device_train_batch_size < 1:
+        raise ValueError("QAT batch size and gradient accumulation must be positive.")
 
     os.makedirs(args.output_dir, exist_ok=True)
     resume_checkpoint = resolve_qat_resume_checkpoint(args.resume_from_checkpoint, args.output_dir)
@@ -601,11 +606,14 @@ def main(args: QATScriptArguments, model_args: ModelConfig, dataset_args: Datase
     else:
         writer = None
 
-    total_steps = (
-        len(train_dataloader)
-        * args.num_train_epochs
-        // args.gradient_accumulation_steps
-    )
+    # Accelerate shards whole microbatches across ranks. Use only complete
+    # global accumulation windows so the last update has the same batch size.
+    global_batch_size = accelerator.num_processes * args.per_device_train_batch_size * accumulation
+    steps_per_epoch = len(train_dataset) // global_batch_size
+    if steps_per_epoch == 0:
+        raise ValueError(f"QAT needs at least {global_batch_size} prompts for one complete optimizer update.")
+    batches_per_epoch = steps_per_epoch * accumulation
+    total_steps = steps_per_epoch * args.num_train_epochs
     if args.max_steps and args.max_steps > 0:
         total_steps = min(total_steps, args.max_steps)
     warmup_steps = int(total_steps * args.warmup_ratio)
@@ -620,6 +628,13 @@ def main(args: QATScriptArguments, model_args: ModelConfig, dataset_args: Datase
 
     student_model, optimizer, train_dataloader, scheduler = accelerator.prepare(
         student_model, optimizer, train_dataloader, scheduler
+    )
+    if accelerator.gradient_accumulation_steps != accumulation:
+        raise ValueError("DeepSpeed changed QAT gradient accumulation. Set gradient_accumulation_steps to auto or match the QAT training argument.")
+    accelerator.print(
+        f"QAT batch: devices={accelerator.num_processes}, "
+        f"micro_batch={args.per_device_train_batch_size}, accumulation={accumulation}, "
+        f"effective_global_batch={global_batch_size}, optimizer_steps_per_epoch={steps_per_epoch}"
     )
 
     global_step = 0
@@ -647,12 +662,14 @@ def main(args: QATScriptArguments, model_args: ModelConfig, dataset_args: Datase
     accelerator.print(f"🚀 Starting QAT distillation — total steps: {total_steps}")
 
     running_loss = 0.0
+    logged_microbatches = 0
 
     for epoch in range(start_epoch, args.num_train_epochs):
         student_model.train()
 
         pbar = tqdm(
-            train_dataloader, 
+            islice(train_dataloader, batches_per_epoch),
+            total=batches_per_epoch,
             desc=f"Epoch {epoch+1}/{args.num_train_epochs}",
             disable=not accelerator.is_main_process  # 只在主进程显示
         )
@@ -740,31 +757,34 @@ def main(args: QATScriptArguments, model_args: ModelConfig, dataset_args: Datase
                     accelerator.clip_grad_norm_(student_model.parameters(), args.max_grad_norm)
 
                 optimizer.step()
-                scheduler.step()
+                if accelerator.sync_gradients and not accelerator.optimizer_step_was_skipped:
+                    scheduler.step()
                 optimizer.zero_grad()
 
             # ── 日志 & 保存 ───────────────────────
             running_loss += loss.detach().item()
-            if writer is not None:
-                writer.add_scalar('train/loss', loss.item(), global_step)
-                writer.add_scalar('train/learning_rate', scheduler.get_last_lr()[0], global_step)
+            logged_microbatches += 1
 
             if accelerator.sync_gradients:
                 global_step += 1
                 lr_now   = scheduler.get_last_lr()[0]
-                pbar.set_postfix({  # ← 加这行，实时显示 loss
-                    "loss": f"{running_loss:.4f}",
+                if writer is not None:
+                    writer.add_scalar('train/loss', running_loss / logged_microbatches, global_step)
+                    writer.add_scalar('train/learning_rate', lr_now, global_step)
+                pbar.set_postfix({
+                    "loss": f"{running_loss / logged_microbatches:.4f}",
                     "lr": f"{lr_now:.2e}",
                     "step": f"{global_step}/{total_steps}"
                 })
 
-                if global_step % args.logging_steps == 0 and accelerator.is_main_process:
-                    avg_loss = running_loss / args.logging_steps
+                if global_step % args.logging_steps == 0:
+                    avg_loss = running_loss / logged_microbatches
                     accelerator.print(
                         f"[epoch {epoch+1} | step {global_step}/{total_steps}] "
                         f"loss={avg_loss:.4f}  lr={lr_now:.2e}"
                     )
                     running_loss = 0.0
+                    logged_microbatches = 0
 
                 if global_step % args.save_steps == 0:
                     save_path = os.path.join(args.output_dir, f"checkpoint-{global_step}")

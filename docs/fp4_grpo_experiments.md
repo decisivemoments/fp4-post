@@ -45,6 +45,21 @@ You can still override any value from the command line:
 GRPO_BATCH_SIZE=2 GRPO_NUM_GENERATIONS=2 bash scripts/grpo/run_experiment.sh grpo bf16 qwen2_5_math_7b
 ```
 
+## Effective Batch Across GPU Counts
+
+`CUDA_VISIBLE_DEVICES` selects the ranks. The launcher keeps the per-device microbatch fixed and computes accumulation as effective global batch divided by ranks times microbatch. By default it preserves the eight-GPU reference batch defined by `*_BATCH_SIZE` and `*_GRAD_ACCUM`. Set `QAT_GLOBAL_BATCH_SIZE` or `GRPO_GLOBAL_BATCH_SIZE` to override the reference.
+
+For the Qwen2.5-0.5B preset, QAT defaults to 512 prompts per update and GRPO defaults to 256 completions per update. With eight, four, or two GPUs, both use accumulation of 4, 8, or 16 respectively. GRPO keeps the per-rank generation buffer bounded using `GRPO_STEPS_PER_GENERATION`, which defaults to the reference accumulation. The rollout must contain complete prompt groups. Equal optimizer batches still allow different rollout subdivisions and random draws across GPU counts.
+
+```bash
+CUDA_VISIBLE_DEVICES=0,1 QAT_GLOBAL_BATCH_SIZE=512 \
+  bash scripts/grpo/run_experiment.sh qat full qwen2_5_0_5b
+CUDA_VISIBLE_DEVICES=0,1 GRPO_GLOBAL_BATCH_SIZE=256 \
+  bash scripts/grpo/run_experiment.sh grpo direct_fp4 qwen2_5_0_5b
+```
+
+Use the same rank layout for a full-state checkpoint resume. To change GPU count, start from model weights and log the fresh optimizer state. On TRL versions without a GRPO prompt-length argument, the launcher leaves prompts untruncated. The QAT collator retains its explicit prompt limit.
+
 ## First-Stage Runs
 
 Small 0.5B sanity run:

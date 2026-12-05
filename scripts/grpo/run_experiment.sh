@@ -36,8 +36,12 @@ Model keys:
 
 Useful overrides:
   DATA_ROOT=... MODEL_ROOT=...
+  BASE_MODEL_PATH=/path/to/local/checkpoint
   GRPO_OUTPUT_ROOT=outputs/grpo QAT_OUTPUT_ROOT=outputs/qat
+  QAT_OUTPUT_DIR=/path/to/one/qat/run
   GRPO_MAX_STEPS=2000 QAT_MAX_STEPS=1000 CUDA_VISIBLE_DEVICES=0,1,2,3
+  QAT_GLOBAL_BATCH_SIZE=512 GRPO_GLOBAL_BATCH_SIZE=256
+  GRPO_STEPS_PER_GENERATION=4
   QAT_RESUME_FROM_CHECKPOINT=latest  # or checkpoint-500 / /path/to/checkpoint-500
   QAT_CHECKPOINT=final              # or checkpoint-1000 / 1000
   QAT_SOURCE=/path/to/merged/model  # overrides QAT_CHECKPOINT for grpo qat_fp4/full
@@ -76,9 +80,35 @@ fi
 
 source configs/grpo/experiment_env.sh
 
+IFS=, read -r -a visible_devices <<< "${CUDA_VISIBLE_DEVICES}"
+NUM_PROCESSES=${#visible_devices[@]}
+if (( NUM_PROCESSES == 0 )); then
+    echo "CUDA_VISIBLE_DEVICES must list at least one device." >&2
+    exit 2
+fi
+
+case "${STAGE}" in
+    qat) micro_batch=${QAT_BATCH_SIZE}; reference_accum=${QAT_GRAD_ACCUM}; global_batch=${QAT_GLOBAL_BATCH_SIZE:-} ;;
+    grpo) micro_batch=${GRPO_BATCH_SIZE}; reference_accum=${GRPO_GRAD_ACCUM}; global_batch=${GRPO_GLOBAL_BATCH_SIZE:-} ;;
+    *) usage >&2; exit 2 ;;
+esac
+for value in "${micro_batch}" "${reference_accum}" "${global_batch:-1}"; do
+    if ! [[ ${value} =~ ^[1-9][0-9]*$ ]]; then
+        echo "Batch sizes and accumulation must be positive integers." >&2
+        exit 2
+    fi
+done
+global_batch=${global_batch:-$((8 * micro_batch * reference_accum))}
+global_micro_batch=$((NUM_PROCESSES * micro_batch))
+if (( global_batch % global_micro_batch != 0 )); then
+    echo "Global batch ${global_batch} must be divisible by devices × microbatch (${global_micro_batch})." >&2
+    exit 2
+fi
+grad_accum=$((global_batch / global_micro_batch))
+
 mkdir -p "${GRPO_OUTPUT_ROOT}" "${QAT_OUTPUT_ROOT}"
 echo "Loaded model env: ${LOADED_MODEL_ENV}"
-echo "Runtime config: deepspeed=${DEEPSPEED_CONFIG}, grpo_bs=${GRPO_BATCH_SIZE}, grpo_accum=${GRPO_GRAD_ACCUM}, generations=${GRPO_NUM_GENERATIONS}, max_completion=${GRPO_MAX_COMPLETION_LENGTH}"
+echo "Batch: stage=${STAGE}, devices=${NUM_PROCESSES}, micro_batch_per_device=${micro_batch}, gradient_accumulation=${grad_accum}, effective_global_batch=${global_batch}"
 echo "Metis optimization: cache_quantized_weight=${METIS_CACHE_QUANTIZED_WEIGHT}, compile_qdq=${METIS_COMPILE_QDQ}, hadamard_backend=${METIS_HADAMARD_BACKEND:-auto}"
 
 model_path_for_key() {
@@ -100,7 +130,7 @@ model_path_for_key() {
     esac
 }
 
-BASE_MODEL_PATH="$(model_path_for_key "${MODEL_KEY}")"
+BASE_MODEL_PATH="${BASE_MODEL_PATH:-$(model_path_for_key "${MODEL_KEY}")}"
 QAT_CHECKPOINT="${QAT_CHECKPOINT:-final}"
 if [[ "${QAT_CHECKPOINT}" == "final" || "${QAT_CHECKPOINT}" == checkpoint-* ]]; then
     QAT_CHECKPOINT_NAME="${QAT_CHECKPOINT}"
@@ -229,7 +259,7 @@ if [[ "${STAGE}" == "qat" ]]; then
         exit 2
     fi
 
-    OUT_DIR="${QAT_OUTPUT_ROOT}/${MODEL_KEY}/${METHOD}"
+    OUT_DIR="${QAT_OUTPUT_DIR:-${QAT_OUTPUT_ROOT}/${MODEL_KEY}/${METHOD}}"
     TB_DIR="${OUT_DIR}/runs"
     EXTRA_ARGS=()
     if [[ -n "${QAT_MAX_STEPS:-}" ]]; then
@@ -240,19 +270,19 @@ if [[ "${STAGE}" == "qat" ]]; then
     fi
 
     echo "Running QAT: method=${METHOD} model=${BASE_MODEL_PATH} output=${OUT_DIR}"
-    accelerate launch --config_file "${ACCELERATE_DS_CONFIG}" src/grpo/qat_distill.py \
+    accelerate launch --config_file "${ACCELERATE_DS_CONFIG}" --num_processes "${NUM_PROCESSES}" \
+        --deepspeed_config_file "${DEEPSPEED_CONFIG}" src/grpo/qat_distill.py \
         "${COMMON_DATA_ARGS[@]}" \
         --model_name_or_path "${BASE_MODEL_PATH}" \
         --num_train_epochs "${QAT_EPOCHS}" \
-        --per_device_train_batch_size "${QAT_BATCH_SIZE}" \
-        --gradient_accumulation_steps "${QAT_GRAD_ACCUM}" \
+        --per_device_train_batch_size "${micro_batch}" \
+        --gradient_accumulation_steps "${grad_accum}" \
         --learning_rate "${QAT_LEARNING_RATE}" \
         --max_prompt_length "${QAT_MAX_PROMPT_LENGTH}" \
         --max_new_tokens "${QAT_MAX_NEW_TOKENS}" \
         --save_steps "${QAT_SAVE_STEPS}" \
         --logging_steps "${QAT_LOGGING_STEPS}" \
         --output_dir "${OUT_DIR}" \
-        --deepspeed "${DEEPSPEED_CONFIG}" \
         --tensorboard_log_dir "${TB_DIR}" \
         --kl_top_k "${QAT_KL_TOP_K}" \
         "${METIS_ARGS[@]}" \
@@ -263,6 +293,19 @@ elif [[ "${STAGE}" == "grpo" ]]; then
     EXTRA_ARGS=()
     if [[ -n "${GRPO_MAX_STEPS:-}" ]]; then
         EXTRA_ARGS+=(--max_steps "${GRPO_MAX_STEPS}")
+    fi
+    steps_per_generation=${GRPO_STEPS_PER_GENERATION:-${reference_accum}}
+    if ! [[ ${steps_per_generation} =~ ^[1-9][0-9]*$ && ${GRPO_NUM_GENERATIONS} =~ ^[1-9][0-9]*$ ]] ||
+        (( GRPO_NUM_GENERATIONS < 2 || global_micro_batch * steps_per_generation % GRPO_NUM_GENERATIONS != 0 )); then
+        echo "GRPO generation batch must contain whole prompt groups. Adjust GRPO_STEPS_PER_GENERATION or GRPO_NUM_GENERATIONS." >&2
+        exit 2
+    fi
+    echo "GRPO rollout: steps_per_generation=${steps_per_generation}, global_completions_per_rollout=$((global_micro_batch * steps_per_generation)), generations_per_prompt=${GRPO_NUM_GENERATIONS}"
+    # Recent TRL versions removed max_prompt_length from GRPOConfig.
+    if python -c 'from trl import GRPOConfig; import sys; sys.exit("max_prompt_length" not in GRPOConfig.__dataclass_fields__)'; then
+        EXTRA_ARGS+=(--max_prompt_length "${GRPO_MAX_PROMPT_LENGTH}")
+    else
+        echo "This TRL provides no GRPO max_prompt_length option; the launcher applies no prompt truncation." >&2
     fi
 
     if [[ "${METHOD}" == "qat_fp4" || "${METHOD}" == "full" ]]; then
@@ -279,15 +322,15 @@ elif [[ "${STAGE}" == "grpo" ]]; then
     fi
 
     echo "Running GRPO: method=${METHOD} model=${GRPO_MODEL_PATH} output=${OUT_DIR}"
-    accelerate launch --config_file "${ACCELERATE_CONFIG}" src/grpo/grpo.py \
+    accelerate launch --config_file "${ACCELERATE_CONFIG}" --num_processes "${NUM_PROCESSES}" src/grpo/grpo.py \
         "${COMMON_DATA_ARGS[@]}" \
         --model_name_or_path "${GRPO_MODEL_PATH}" \
         --report_to "${REPORT_TO}" \
         --num_train_epochs "${GRPO_EPOCHS}" \
-        --per_device_train_batch_size "${GRPO_BATCH_SIZE}" \
-        --gradient_accumulation_steps "${GRPO_GRAD_ACCUM}" \
+        --per_device_train_batch_size "${micro_batch}" \
+        --gradient_accumulation_steps "${grad_accum}" \
+        --steps_per_generation "${steps_per_generation}" \
         --learning_rate "${GRPO_LEARNING_RATE}" \
-        --max_prompt_length "${GRPO_MAX_PROMPT_LENGTH}" \
         --max_completion_length "${GRPO_MAX_COMPLETION_LENGTH}" \
         --num_generations "${GRPO_NUM_GENERATIONS}" \
         --output_dir "${OUT_DIR}" \

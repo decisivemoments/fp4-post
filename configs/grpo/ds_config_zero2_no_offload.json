@@ -9,7 +9,7 @@
         "reduce_bucket_size": 5e7,
         "allgather_bucket_size": 5e7
     },
-    "gradient_accumulation_steps": 1,
+    "gradient_accumulation_steps": "auto",
     "gradient_clipping": 1.0,
     "train_batch_size": "auto",
     "train_micro_batch_size_per_gpu": "auto"
