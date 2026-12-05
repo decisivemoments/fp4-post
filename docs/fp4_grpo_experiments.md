@@ -60,6 +60,8 @@ CUDA_VISIBLE_DEVICES=0,1 GRPO_GLOBAL_BATCH_SIZE=256 \
 
 Use the same rank layout for a full-state checkpoint resume. To change GPU count, start from model weights and log the fresh optimizer state. On TRL versions without a GRPO prompt-length argument, the launcher leaves prompts untruncated. The QAT collator retains its explicit prompt limit.
 
+The [eight-, four-, and two-GPU smoke runs](results/batch_portability_smoke.csv) used Qwen2.5-0.5B-Instruct, a microbatch of 2 per GPU, and a target batch of 16. Both QAT and direct QDQ GRPO completed two optimizer updates at each GPU count. All six DeepSpeed checkpoints recorded 32 global samples and zero skipped updates. QAT used a teacher decode cap of 16, and GRPO used two generations per prompt, one microbatch per rollout, and a completion cap of 16. These runs verify batch accounting with a short workload. Their logs are in the shared output directory `outputs/grpo/batch-portability-2026-12-05.aAGigG`.
+
 ## First-Stage Runs
 
 Small 0.5B sanity run:

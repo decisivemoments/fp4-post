@@ -1,0 +1,7 @@
+stage,gpus,microbatch_per_gpu,gradient_accumulation,effective_global_batch,checkpoint_global_steps,checkpoint_global_samples,global_rollout_completions,skipped_steps,log
+qat,8,2,1,16,2,32,,0,8/qat.log
+grpo,8,2,1,16,2,32,16,0,8/grpo.log
+qat,4,2,2,16,2,32,,0,4-retry/qat.log
+grpo,4,2,2,16,2,32,8,0,4-retry/grpo.log
+qat,2,2,4,16,2,32,,0,qat-2.log
+grpo,2,2,4,16,2,32,4,0,grpo-2.log
