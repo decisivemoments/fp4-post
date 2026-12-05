@@ -31,7 +31,7 @@ from dataclasses import dataclass, field
 import torch
 from accelerate import logging
 from datasets import load_dataset
-from transformers import AutoModelForCausalLM, GenerationConfig
+from transformers import AutoModelForCausalLM, GenerationConfig, TrainerCallback
 from transformers.trainer_utils import get_last_checkpoint
 from trl import (
     DatasetMixtureConfig,
@@ -58,6 +58,7 @@ if str(SRC_ROOT) not in sys.path:
 from Metis.Metis import BitLinear
 from metis_monitor import MetisDiagnosticCallback, RolloutRewardWrapper, DiagnosticsAnalyzer, RolloutLogitsCapture
 from rollout_quality import QualityConfig, QualityAnalyzer
+from rollout_cuda_graph import generate_with_cuda_graph
 
 class MetisArgs:
     """Metis 配置参数"""
@@ -73,10 +74,14 @@ class MetisArgs:
         cache_quantized_weight: bool = False,
         compile_qdq: bool = False,
         enable_nv_recipe: bool = False,
+        native_fp4: bool = False,
+        native_bf16_backward: bool = False,
         hadamard_workspace_mb: int = 128,
         hadamard_tile_size: int = 16,
         hadamard_backend: str = "auto",
     ):
+        self.native_fp4 = native_fp4
+        self.native_bf16_backward = native_bf16_backward
         self.device = "cuda"
         self.enable_forward_svd = enable_forward_svd
         self.enable_lowbit = True
@@ -213,6 +218,12 @@ def replace_model_with_metis(model, metis_args = None):
     )
     
     return model
+
+class _DeepSpeedMetisWeightVersions(TrainerCallback):
+    def on_optimizer_step(self, args, state, control, model=None, **kwargs):
+        # ZeRO can update packed parameter storage without bumping each view's version.
+        torch.autograd.graph.increment_version(p for p in model.parameters() if p.requires_grad)
+
 
 logger = logging.get_logger(__name__)
 
@@ -367,6 +378,11 @@ class GRPOScriptArguments(ScriptArguments):
         metadata={"help": "Whether to force use_cache for rollout generation."}
     )
 
+    generation_cuda_graph: bool = field(
+        default=False,
+        metadata={"help": "Capture Qwen single-token rollout forwards with static KV cache."},
+    )
+
     use_metis: bool = field(
         default=False,
         metadata={"help": "Whether to use Metis to fp4 train."}
@@ -402,6 +418,14 @@ class GRPOScriptArguments(ScriptArguments):
     metis_cache_quantized_weight: bool = field(
         default=False,
         metadata={"help": "Cache dequantized weights until the parameter version changes."}
+    )
+    metis_native_fp4: bool = field(
+        default=False,
+        metadata={"help": "Use packed NVFP4 GEMM for direct FP4 and moving mean."},
+    )
+    metis_native_bf16_backward: bool = field(
+        default=False,
+        metadata={"help": "Use BF16 activation, weight and gradient operands in Direct FP4 backward."},
     )
     metis_compile_qdq: bool = field(
         default=False,
@@ -643,7 +667,31 @@ def main(script_args, training_args, model_args, dataset_args):
         raise ValueError("Either `datasets` or `dataset_name` must be provided.")
 
     model = AutoModelForCausalLM.from_pretrained(model_args.model_name_or_path, trust_remote_code=model_args.trust_remote_code, **model_kwargs)
+    if script_args.metis_native_bf16_backward and not (
+        script_args.use_metis and script_args.metis_native_fp4
+        and not script_args.metis_enable_forward_svd
+        and not script_args.metis_enable_activation_svd
+        and not script_args.metis_enable_backward_svd
+    ):
+        raise ValueError("BF16 backward requires native Direct FP4 with residual paths disabled.")
     if script_args.use_metis:
+        if script_args.metis_native_fp4:
+            residual_options = (
+                script_args.metis_enable_forward_svd,
+                script_args.metis_enable_activation_svd,
+                script_args.metis_enable_backward_svd,
+            )
+            moving_mean = (
+                all(residual_options)
+                and script_args.metis_mode == "mean"
+                and script_args.metis_forward_svd_rank > 0
+                and script_args.metis_activation_lowrank_svd > 0
+                and script_args.metis_backward_lowrank_svd > 0
+            )
+            if (any(residual_options) and not moving_mean
+                    or script_args.metis_enable_nv_recipe
+                    or script_args.metis_merge_rollout_weights):
+                raise ValueError("Native FP4 supports direct FP4 and moving mean with unmerged rollout weights.")
         print("use metis, we will replace layer with metis")
         metis_args = MetisArgs(
             metis_mode=script_args.metis_mode,
@@ -655,6 +703,8 @@ def main(script_args, training_args, model_args, dataset_args):
             backward_lowrank_svd=script_args.metis_backward_lowrank_svd,
             cache_quantized_weight=script_args.metis_cache_quantized_weight,
             compile_qdq=script_args.metis_compile_qdq,
+            native_fp4=script_args.metis_native_fp4,
+            native_bf16_backward=script_args.metis_native_bf16_backward,
             enable_nv_recipe=script_args.metis_enable_nv_recipe,
             hadamard_workspace_mb=script_args.metis_hadamard_workspace_mb,
             hadamard_tile_size=script_args.metis_hadamard_tile_size,
@@ -668,6 +718,12 @@ def main(script_args, training_args, model_args, dataset_args):
     if hasattr(model, "generation_config") and model.generation_config is not None:
         model.generation_config.use_cache = script_args.generation_use_cache
 
+    if script_args.generation_cuda_graph and (
+        not script_args.generation_use_cache or training_args.use_vllm
+        or model.config.model_type != "qwen2" or script_args.metis_enable_forward_svd
+    ):
+        raise ValueError("Rollout CUDA Graph requires Qwen2, the Transformers KV cache, and unsplit weights.")
+
     original_generate = model.generate
 
     def generate_with_cache(*args, **kwargs):
@@ -678,6 +734,8 @@ def main(script_args, training_args, model_args, dataset_args):
         if was_gradient_checkpointing:
             model.gradient_checkpointing_disable()
         try:
+            if script_args.generation_cuda_graph:
+                return generate_with_cuda_graph(model, original_generate, *args, **kwargs)
             return original_generate(*args, **kwargs)
         finally:
             BitLinear.rollout_merge_active = previous_rollout_merge
@@ -691,6 +749,7 @@ def main(script_args, training_args, model_args, dataset_args):
                     model.gradient_checkpointing_enable()
 
     model.generate = generate_with_cache
+    print(f"Rollout CUDA Graph={script_args.generation_cuda_graph}")
     print(f"Rollout generation use_cache={script_args.generation_use_cache}")
     print(f"Rollout merged W-SVD weight={script_args.metis_merge_rollout_weights}")
     print(
@@ -728,6 +787,8 @@ def main(script_args, training_args, model_args, dataset_args):
         eval_dataset=dataset[script_args.dataset_test_split] if training_args.eval_strategy != "no" else None,
         peft_config=get_peft_config(model_args),
     )
+    if script_args.use_metis and training_args.deepspeed:
+        trainer.add_callback(_DeepSpeedMetisWeightVersions())
     if script_args.analyze_rollout and script_args.collect_rollout_logits:
         capture = RolloutLogitsCapture()
         capture.attach(model)

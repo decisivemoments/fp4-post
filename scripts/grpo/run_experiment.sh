@@ -161,6 +161,8 @@ case "${METHOD}" in
         ;;
     direct_fp4)
         METIS_ARGS=(
+            --metis_native_fp4 "${METIS_NATIVE_FP4:-false}"
+            --metis_native_bf16_backward "${METIS_NATIVE_BF16_BACKWARD:-false}"
             --use_metis true
             --metis_mode mean
             --metis_enable_forward_svd false
@@ -214,6 +216,7 @@ case "${METHOD}" in
         ;;
     moving_mean)
         METIS_ARGS=(
+            --metis_native_fp4 "${METIS_NATIVE_FP4:-false}"
             --use_metis true
             --metis_mode mean
             "${METIS_WEIGHT_ARGS[@]}"
@@ -343,6 +346,7 @@ elif [[ "${STAGE}" == "grpo" ]]; then
         --bf16 true \
         --gradient_checkpointing "${GRPO_GRADIENT_CHECKPOINTING}" \
         --generation_use_cache "${GRPO_GENERATION_USE_CACHE}" \
+        --generation_cuda_graph "${GRPO_GENERATION_CUDA_GRAPH:-false}" \
         --metis_merge_rollout_weights "${METIS_MERGE_ROLLOUT_WEIGHTS}" \
         --analyze_rollout "${ANALYZE_ROLLOUT}" \
         --collect_rollout_logits "${COLLECT_ROLLOUT_LOGITS}" \
