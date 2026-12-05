@@ -58,6 +58,28 @@ Native（CSV 中 `native`）使用 TE 打包 NVFP4 并执行原生 FP4 GEMM。QD
 
 **截幅率**（`clip_fraction`）是固定尺度的回放中，量化前绝对值超过校准上限的激活残差元素占比。ppm 表示每百万个元素中的个数。在六组复验中，固定尺度和固定尺度加 mean16 的最大截幅率分别约 1.9 ppm 和 1.6 ppm。峰值通道旁路的固定配置最多约 32 ppm，且 native 剩下可见的训推差。旁路保留 16 个激活通道的原始值，用反量化后的同一 FP4 权重在 FP32 补回，因而比将这些通道的均值补回更贵。首轮对比中，**在同一次调用内重新估计全通道 mean** 的 QDQ P95 比值为 1.107，12 组中有 4 组改善。后续若用动态均值，需要单独验证两侧统计量对齐。
 
+### 为什么固定 scale 后 QDQ 还有残余
+
+固定全局 scale 能消除同一个输入块对周围 token 的尺度依赖。整条模型路径逐位相等还要求激活输入、算子及其舍入效果都一致。QDQ 先把量化值反量化成 BF16，再调用 BF16 `F.linear`。Native 把 FP4 码值与块尺度交给 `torch._scaled_mm`，再乘张量级尺度。全序列和增量 decode 的矩阵高度不同，GEMM 可以采用不同的归约策略。 [PyTorch 数值精度说明](https://docs.pytorch.org/docs/stable/notes/numerical_accuracy.html)
+
+在 Qwen2.5-0.5B 的第 0、12 层，固定目标 token 的 BF16 激活，让它分别进入不同高度的矩阵。两种矩阵中的目标行在各自后端反量化后逐元素相等。对 14 个投影共 405,504 个输出元素，默认 QDQ GEMM 有 **11,439** 个元素不同，集中于两个 `down_proj`。关闭 BF16 低精度归约后剩 **30** 个，替换为 FP32 GEMM 再转回 BF16 后剩 **27** 个。Native 的投影输出在这个对照中全部相等。
+
+完整回放沿用同一模型的独立复验轨迹。这里的 P95 是绝对 log-prob 差的原始分位数。
+
+| 回放配置 | DeepMath | 长 DeepMath | 技术问答 |
+| --- | ---: | ---: | ---: |
+| 纯 BF16 | 0.052 | 0.058 | 0.087 |
+| 固定 scale 的默认 QDQ | 0.741 | 0.860 | 1.066 |
+| 固定 scale 的 QDQ，关闭 BF16 低精度归约 | 0.680 | 0.756 | 1.024 |
+| 固定 scale 的 QDQ，线性 GEMM 用 FP32 | 0.867 | 0.747 | 1.219 |
+| 固定 scale 的 native FP4 | 0.000 | 0.000 | 0.000 |
+
+例如普通 DeepMath 的首个增量步，第 0 层 `down_proj` 的对应输入完全相等，输出已有 5,559 个元素不同。第 1 层 `q_proj` 输入随后也出现差异，局部块统计和 E2M1 舍入都可能继续放大它。关闭 BF16 低精度归约只消除了部分端到端误差，FP32 GEMM 也未消除残余。这说明 BF16 GEMM 的归约差异是可直接验证的一项来源。固定 native 的精确一致性限于本次模型、算子和矩阵形状。
+
+[定位脚本](../tools/probe_fixed_scale_qdq.py) · [冻结操作数对照](results/fp4_fixed_scale_qdq_isolated.csv) · [完整回放](results/fp4_fixed_scale_qdq_logprobs.csv) · [层间跟踪](results/fp4_fixed_scale_qdq_layers.csv)
+
+复现时沿用下文的离线及 TE 环境，给定位脚本传入本实验独立复验的 `validation/Qwen2.5-0.5B-Instruct/replay-inputs.pt` 作为 `--input`，用 `--output` 指定结果目录。原始输出在 `outputs/grpo/fixed-scale-qdq-probe.c9OruG`。
+
 ## 谁决定了全局尺度
 
 在首轮每个模型的首、中、末层，各选 q、o、gate、down 四个线性层输入，用同一个 BF16 checkpoint 捕获。每组记录 full、prefill 和四个 decode 位置的激活峰值及其通道和 token 来源。在 144 个 full 矩阵中：
