@@ -31,6 +31,7 @@ MODES = {
     "fixed_mean_peak16": ("peak16", True),
     "peak_bypass16": ("bypass16", False),
     "fixed_peak_bypass16": ("bypass16", True),
+    "dynamic_anchor_control": (None, False),
 }
 NATIVE_MODES = ("direct", "fixed", "mean_all", "mean_bias16", "mean_peak16", "fixed_mean_bias16", "fixed_mean_peak16")
 BYPASS_MODES = ("peak_bypass16", "fixed_peak_bypass16")
@@ -147,9 +148,12 @@ def calibration(model, quant_layers, batches):
     return profiles
 
 
-def conditioned(residual, bound):
+def conditioned(residual, bound, dynamic_anchor=False):
     if bound is None:
-        return residual, residual.shape[0]
+        count = residual.shape[0]
+        if dynamic_anchor:
+            residual = torch.cat((residual, torch.zeros_like(residual[:1])))
+        return residual, count
     # Bound the operand explicitly, then force the exact calibrated amax in either backend.
     clipped = torch.minimum(torch.maximum(residual, -bound), bound)
     anchor = torch.cat((bound.reshape(1), torch.zeros_like(residual[0, 1:])))
@@ -190,7 +194,7 @@ class AblationLinear(torch.nn.Module):
         if fixed:
             self.state["clipped"].append((residual.abs() > bound).sum())
             self.state["elements"] += residual.numel()
-        residual, rows = conditioned(residual, bound)
+        residual, rows = conditioned(residual, bound, self.state["mode"] == "dynamic_anchor_control")
         if self.backend == "qdq":
             projection = F.linear(qdq(residual), self.cached)[:rows]
         else:
@@ -295,7 +299,7 @@ def inspect_inputs(model, selected, profile, batch, label, token_ids, modes):
                 bypass_values = x.index_select(-1, bypass) if bypass is not None else None
                 if bypass is not None:
                     residual = x.index_fill(-1, bypass, 0)
-                residual, rows = conditioned(residual, bound)
+                residual, rows = conditioned(residual, bound, mode == "dynamic_anchor_control")
                 for backend in ("qdq", "native"):
                     restored = reconstruct(residual, backend)[:rows]
                     center = restored if offset is None else restored + offset.float()
@@ -320,9 +324,11 @@ def main():
     parser.add_argument("--output", required=True, type=Path)
     parser.add_argument("--count", default=12, type=int)
     parser.add_argument("--tokens", default=32, type=int)
-    parser.add_argument("--bypass-only", action="store_true")
-    parser.add_argument("--validation", action="store_true",
-                        help="Use disjoint shards and technical paragraphs, with the original calibration budget.")
+    group = parser.add_mutually_exclusive_group()
+    group.add_argument("--bypass-only", action="store_true")
+    group.add_argument("--shape-control-only", action="store_true")
+    group.add_argument("--validation", action="store_true",
+                       help="Use disjoint shards and technical paragraphs, with the original calibration budget.")
     args = parser.parse_args()
     if os.environ.get("METIS_NATIVE_FP4_QUANTIZER") != "te":
         parser.error("set METIS_NATIVE_FP4_QUANTIZER=te")
@@ -360,11 +366,14 @@ def main():
 
     results = []
     attribution, errors, references = [], [], {}
-    qdq_modes = BYPASS_MODES if args.bypass_only else tuple(mode for mode in MODES if mode not in BYPASS_MODES)
+    qdq_modes = BYPASS_MODES if args.bypass_only else tuple(
+        mode for mode in MODES if mode not in (*BYPASS_MODES, "dynamic_anchor_control"))
     native_modes = BYPASS_MODES if args.bypass_only else NATIVE_MODES
     if args.validation:
         qdq_modes = native_modes = ("direct", "fixed", "mean_all", "mean_bias16",
                                     "fixed_mean_bias16", "fixed_peak_bypass16")
+    if args.shape_control_only:
+        qdq_modes = native_modes = ("dynamic_anchor_control",)
     for domain, sample in samples.items():
         ref, attr, error = inspect_inputs(model, inspected, profile, sample, domain, set(tok.all_special_ids), qdq_modes)
         references[domain] = ref

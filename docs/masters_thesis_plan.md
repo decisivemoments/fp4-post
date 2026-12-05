@@ -69,6 +69,8 @@ FourSight 观察到训练–推理 mismatch 的尾部 token 集中于部分序�
 
 实现上将 activation mean 与 gradient mean 独立开关，允许两者在 W-SVD 关闭时分别运行。现有 native 启动校验把 moving mean 与 W-SVD 和三项选项绑定，需要先解耦并做前向与 dX、dW 的数值校验。activation mean 用固定轨迹检验其前向误差及 TIM。gradient mean 在冻结的同一反向批次上测量 $G-\mu_G$ 的量化误差以及补偿后的 dX、dW 误差，参考为 BF16，舍入方式与随机种子对齐。它只在更新后可能通过改变权重间接影响后续 rollout，用相同起点的短程 GRPO 检验。首轮单卡反事实中，共享 scale 消除了固定块的漂移，共享 prefill mean 的效果因层而异。后续扩大样本后，再决定 mean 对 TIM 的叙事范围。 [固定轨迹首轮结果](fp4_fixed_trajectory_baseline.md)
 
+全模型证据已更新。四模型三类输入的短轨迹和两模型的独立长轨迹复验支持共享固定 scale 降低训推差异。局部重建实验支持共享 activation mean 降低量化误差，按绝对均值选 16 个通道保留了部分收益，而峰值通道上的均值往往远小于尖峰。下一项在线消融优先保持 W-SVD 关闭，比较 direct、固定 scale 与固定 scale 加 mean16，分别记录 BF16 保真与一致性。 [多模型尺度与均值结果](fp4_scale_mean_study.md)
+
 ### 4.2 证据链与验收
 
 | 优先级 | 实验 | 验收读数 |

@@ -20,12 +20,15 @@ def write(path, rows):
 
 
 def cohorts(root):
-    baseline = sorted(path for path in root.iterdir() if path.is_dir() and path.name not in {"bypass", "validation"})
+    baseline = sorted(path for path in root.iterdir()
+                      if path.is_dir() and path.name not in {"bypass", "validation", "shape-control"})
     for main in baseline:
         yield "pilot", main
         yield "bypass", root / "bypass" / main.name
     for validation in sorted((root / "validation").iterdir()):
         yield "validation", validation
+    for control in sorted((root / "shape-control").iterdir()):
+        yield "shape-control", control
 
 
 def main():
@@ -42,7 +45,7 @@ def main():
         observations = read(folder / "logprob-summary.csv")
         if len(observations) != expected:
             raise ValueError(f"{folder}: expected {expected} evaluations, found {len(observations)}")
-        joined_study = "pilot" if study == "bypass" else study
+        joined_study = "pilot" if study in {"bypass", "shape-control"} else study
         for row in observations:
             key = joined_study, model, row["domain"], row["backend"], row["mode"]
             if key in logprobs:
@@ -52,7 +55,7 @@ def main():
                     raise ValueError(f"Repeated control produced a different result: {key}")
                 continue
             logprobs[key] = dict(study=joined_study, model=model, **row)
-        if study != "bypass":
+        if study in {"pilot", "validation"}:
             for row in read(folder / "amax-sources.csv"):
                 key = study, model, row["domain"], row["layer"], row["phase"]
                 sources[key] = row
