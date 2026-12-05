@@ -109,6 +109,8 @@ Native（CSV 中 `native`）使用 TE 打包 NVFP4 并执行原生 FP4 GEMM。QD
 
 另有补充对照定位了 FP32 峰值旁路的残余 mismatch，并比较了固定尺度加局部均值、全局缩放前后均值和 E2M1 归零统计。 [固定尺度旁路与缩放后均值](fp4_prescale_mean_followup.md)
 
+四模型偏移实验比较了中位数、分位数中点和量化误差驱动校准。Full 与 decode 等权的共享通道均值，在独立复验中能进一步改善 decode 激活重建。 [每通道偏移统计](fp4_channel_offset_study.md)
+
 [逐组 log-prob](results/fp4_scale_mean_logprobs.csv) · [跨组统计](results/fp4_scale_mean_logprob_rollup.csv) · [固定激活重建](results/fp4_scale_mean_reconstruction.csv) · [amax 来源](results/fp4_scale_mean_amax_sources.csv)
 
 使用 [实验入口](../tools/study_fp4_scale_mean.py) 和 [结果汇总入口](../tools/summarize_fp4_scale_mean.py)。默认运行首轮，加 `--bypass-only` 运行峰值旁路，加 `--shape-control-only` 运行零附加行对照。独立复验使用 `--validation --count 16 --tokens 64`。安装和离线路径沿用[单卡回放说明](fp4_fixed_trajectory_baseline.md)，启用 `METIS_NATIVE_FP4_QUANTIZER=te`。原始轨迹、校准参数、分阶段激活统计和完整日志位于共享输出目录 `outputs/grpo/scale-mean-study-2026-12-05.14RFE5`。
