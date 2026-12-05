@@ -114,6 +114,8 @@ FourSight 观察到训练–推理 mismatch 的尾部 token 集中于部分序�
 
 每次验证完成后，按工作项提交代码、参数、解释和精简结果，并在 GitHub 可用时推送。原始激活、checkpoint 和完整日志留在共享盘，仓库记录可回查的路径。
 
+每份实验报告首次出现配置缩写时给出和 CSV 一致的标签，并说明统计来自哪个数据集、覆盖哪些维度和通道、训练与 rollout 是否共享，以及量化和补偿实际如何执行。
+
 QAT 与 GRPO 统一按「卡数 × 每卡 microbatch × 梯度累积」固定每个 optimizer step 的有效全局 batch。先以同一个每卡 microbatch 启动 8、4、2 卡，累积步数按 1∶2∶4 调整。QAT 以 prompts 计数，另记监督 token。GRPO 以 completions 计数，记录每题采样数和每次 rollout 的组数。减少卡数时优先保持每卡 rollout buffer 的体积，并记录由此改变的全局 rollout 批次分段。
 
 | 顺序 | 算力与任务 | 完成条件 |
