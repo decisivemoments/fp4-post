@@ -99,7 +99,8 @@ def counterfactual(captures, output_dir):
                             padded = torch.nn.functional.pad(matrix, (0, 0, 0, (-len(matrix)) % 16))
                             quantizer = native_fp4._te_quantizer(matrix.device, False)
                             packed = quantizer(padded)
-                            scales = packed._rowwise_scale_inv[0, :matrix.shape[-1] // 16].float()
+                            scales = packed._rowwise_scale_inv[0, :matrix.shape[-1] // 16]
+                            scales = scales.view(torch.float8_e4m3fn).float()
                             effective = scales * (packed._amax_rowwise.reshape(()) / (6 * 448))
                             codes[phase] = packed._rowwise_data[0, :matrix.shape[-1] // 2].view(torch.uint8)
                             global_scale = (packed._amax_rowwise.reshape(()) / (6 * 448)).item()
@@ -108,9 +109,11 @@ def counterfactual(captures, output_dir):
                                 matrix, weight, packed_right=packed_weight
                             )[0].float()
                         else:
-                            ideal = matrix.float().reshape(len(matrix), -1, 16).abs().amax(-1) / 6 + 1e-9
-                            global_scale = ideal.max().item() / 448
-                            effective = (ideal[0] / global_scale).to(torch.float8_e4m3fn).float() * global_scale
+                            ideal = matrix.reshape(len(matrix), -1, 16).abs().amax(-1) / 6 + 1e-9
+                            scale_unit = ideal.max() / 448
+                            global_scale = scale_unit.item()
+                            effective = (ideal[0] / scale_unit).to(torch.float8_e4m3fn).to(ideal.dtype)
+                            effective = (effective * scale_unit).float()
                             reconstruction = _nvfp4_nosr_quantize_dequantize(matrix)[0].float()
                             projected[phase] = reconstruction @ qdq_weight.t()
                         global_scales[phase] = global_scale

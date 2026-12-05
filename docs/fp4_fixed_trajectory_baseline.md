@@ -25,7 +25,7 @@ BF16 也有重算差异，两个 FP4 路径的尾部更大。这里比较的是�
 | TE native NVFP4 | decode / prefill | 6.72% | 6.89% | 0% |
 | TE native NVFP4 | decode / full | 6.61% | 6.81% | 0% |
 
-动态 scale 下，decode/full 的 64 通道投影相对 L2 变化中位数为 QDQ **2.79%**、native **6.28%**。固定 scale 后，两条路径的激活重建和投影变化都为零。共享 prefill mean 单独使用时，decode/full 的目标重建变化在 QDQ 的 **3/12**、native 的 **6/12** 模块变小，整体中位数小幅变大。这个结果支持动态量化上下文可以改变相同输入的量化与 GEMM 输出。全模型概率差异中由 scale 单独引起的比例，以及 activation mean、gradient mean 在更大样本和训练中的作用，需要后续对照。
+动态 scale 下，decode/full 的 64 通道投影相对 L2 变化中位数为 QDQ **2.79%**、native **6.28%**。QDQ 投影对反量化操作数做 FP32 乘法，native 投影走 packed FP4 GEMM。固定 scale 后，两条路径的激活重建和投影变化都为零。共享 prefill mean 单独使用时，decode/full 的目标重建变化在 QDQ 的 **3/12**、native 的 **6/12** 模块变小，整体中位数小幅变大。这个结果支持动态量化上下文可以改变相同输入的量化与 GEMM 输出。全模型概率差异中由 scale 单独引起的比例，以及 activation mean、gradient mean 在更大样本和训练中的作用，需要后续对照。
 
 [尺度反事实明细](results/fp4_fixed_trajectory_scale.csv) · [逐 token log-prob](results/fp4_fixed_trajectory_logprobs.csv) · [运行环境](results/fp4_fixed_trajectory_environment.json)
 
