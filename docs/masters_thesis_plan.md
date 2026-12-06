@@ -45,7 +45,7 @@ HiFloat4 在其 FP4 配置下将 rollout 退化与激活异常值、量化后大
 | P1 | 面向 rollout 的数据选择 | 如需增强算法贡献，测试在相同教师 token 预算下，是否优先蒸馏“教师答对、原始学生常答错”的题目。与随机抽样比较，控制长度与教师正确率，目标是在独立评测集上恢复更多有效奖励组。 |
 | P1 | 下游与更长 RL | 核心使用 MATH-500 与 GSM8K 或另一固定规模数学评测，AIME 作为补充。报告蒸馏后和 GRPO 后的 W4A4 表现。先延长关键对照到 84–100 步，有余量再验证 1.5B。 |
 
-在长跑之前，允许用少量固定题目对几个小模型做短筛选，寻找能够清楚检验蒸馏恢复或 mismatch 的场景。Qwen2.5-0.5B-Instruct 保留为历史对齐锚点。优先对照本地 Qwen2-0.5B-Instruct 和 Qwen3-0.6B-Base，随后视算力加入 Qwen3-1.7B-Base 和 Qwen2.5-Math-1.5B。Qwen3.5-0.8B-Base 当前只有压缩包，使用前确认本地可解包且现有 Transformers 能加载。统一保留筛选表和模型各自的模板、解码行为、纯 BF16 与 QDQ 对照。用独立题集确认选中的主场景，并保留效果较弱的模型结果作为适用范围。
+在蒸馏长跑之前，用少量固定题目筛选 Qwen2.5-0.5B-Instruct、Qwen3-0.6B-Base 和 Qwen3-1.7B-Base 的 rollout 退化与恢复空间。0.5B Instruct 保留为历史对齐锚点，两款 Qwen3 Base 已确认有本地权重。Qwen2-0.5B-Instruct、Qwen2.5-Math-1.5B 与 Qwen3.5-0.8B-Base 视预算补充。统一保留筛选表和模型各自的模板、解码行为、纯 BF16 与 QDQ 对照。用独立题集确认选中的主场景，并保留效果较弱的模型结果作为适用范围。
 
 报告三段证据。**分布恢复**看持出轨迹上的 forward KL 和 top-1 一致率。**生成恢复**看固定 prompts 上的 accuracy reward、重复/空短/截断率和组内有 reward 方差的 prompt 占比，并分别记录全错组和全对组。**后训练收益**看初始及后续固定集 reward、有效组占比和终点评测。对关键指标按 prompt 配对汇总，置信区间按 prompt 或 seed 计算，避免把同题多条 completion 当作独立试验。
 
@@ -79,6 +79,7 @@ FourSight 观察到训练–推理 mismatch 的尾部 token 集中于部分序�
 | P0 | 固定轨迹回放 | 冻结同一 checkpoint 和一组回答 token，分别走 KV-cache decode 与一次性 teacher-forced 重算。统一 token 位移、mask、padding、position IDs 和采样变换。按 BF16、`direct`、`fixed` 和 `fixed_mean_bias16` 复验。隔离校准集，记录越界与饱和，用共享 prefill 和旁路结果界定方法范围。 |
 | P0 | 训推指标与实现核对 | 用相同 prefix 和词表对齐的 **raw log-prob** 诊断前向误差，再单独统计按相同采样规则得到的行为 log-prob 与训练重算之差。报告绝对差 P50/P95/P99、序列尾部集中程度、按 token 位置的误差、重要性比率和裁剪占比。先做 BF16 自重放和一条逐 token 对齐用例，确认已有 capture 与 reward 回调没有错步。 |
 | P0 | Native GRPO 首轮 | 先接入固定尺度与 mean16，校验 forward、dX 与 dW、版本同步和 batch 账目。Qwen2.5-0.5B-Instruct 从未蒸馏起点跑 `direct`、`fixed`、`fixed_mean_bias16` 各 20 步，统一反向配置、批次与种子，记录同版本 TIM、reward、有效奖励组和吞吐。详见[专项计划](fp4_fixed_mean_bias16_experiment_plan.md)。 |
+| P1 | 跨模型 Native GRPO | 首轮通过后，Qwen3-0.6B-Base 和 Qwen3-1.7B-Base 各按模型独立校准，完成烟测后分别跑三个配置各 20 步。优先完成两个模型的短跑，再补更多种子和长跑。 [模型和批次安排](fp4_fixed_mean_bias16_experiment_plan.md#3-执行顺序与验收) |
 
 以 $\Delta_t=\log p_\mathrm{train}(y_t\mid x,y_{<t})-\log p_\mathrm{rollout}(y_t\mid x,y_{<t})$ 连接数值误差和策略更新，相同轨迹上的概率比为 $\exp(\Delta_t)$。该量单独记录与策略参数更新带来的变化，解释时同时检查 ratio 尾部和实际裁剪行为。算法章的毕业证据至少要同时覆盖**冻结轨迹上的 mismatch**和**量化层的干预证据**。若固定 scale 消掉主要差距，优先围绕共享 scale 与 mean 的增量来写。若 mean 只降低量化重建误差，章节应收敛到观察到的作用，或调整为共享统计量的方法。若主要误差来自算子或 cache 路径，则报告动态尺度贡献的实测边界，再决定从哪项干预推进。
 
@@ -123,7 +124,7 @@ QAT 与 GRPO 统一按「卡数 × 每卡 microbatch × 梯度累积」固定每
 | 1 · P0 | 先保全 Pro 6000 证据。接入固定 scale 与 mean16，完成同轨迹复验、短烟测和 `direct`、`fixed`、`fixed_mean_bias16` 各 20 步。留存 checkpoint 标识、量化尺度、轨迹及环境。 | 能定位动态 scale 的贡献，交付首轮配对 TIM、BF16 保真和在线训练结果。 [专项实验计划](fp4_fixed_mean_bias16_experiment_plan.md) |
 | 2 · P0 | 0.5B 两条等监督 token 蒸馏曲线，先跑低预算检查点。只复评少量固定 prompt 再决定是否延长。 | 得到 W4A16/W4A4 在同一 W4A4 路径下的质量与成本曲线。 |
 | 3 · P0 | 补齐两因素联合矩阵，复用训练参数匹配的旧结果。Native 用首轮短跑实测估算节点时间，历史 8 卡 QDQ 的 18–22 分钟/20 步作为量级参照。并行核对 AAAI 图表出处。 | 毕业主矩阵、算法单项证据及系统数据闭环可用。 |
-| 4 · P1 | 视预算补关键种子、长跑、1.5B 或第二蒸馏数据域。7B 优先复用可追溯的 AAAI 结果。 | 对关键结论补重复性和适用范围，形成投稿取舍依据。 |
+| 4 · P1 | Native 首轮通过后，优先补 Qwen3-0.6B-Base 和 Qwen3-1.7B-Base 的三组 20 步，再加关键种子和长跑。蒸馏视预算补第二数据域。7B 优先复用可追溯的 AAAI 结果。 | 对关键结论补跨模型和跨种子证据，形成投稿取舍依据。 |
 
 Pro 6000 窗口关闭后，先在真武 810 上验证 BF16 forward/backward、QDQ 支持、多卡通信、GRPO 两步与 checkpoint 续跑，再安排主矩阵。保留 FP32/BF16 可重放的 token 与选定层激活，必要时用显式模拟复现 E4M3/E2M1 诊断并与 Pro 6000 参考结果比对。若窗口紧，优先完成 **0.5B 的两章证据链、一组关键长跑和系统演示**。
 

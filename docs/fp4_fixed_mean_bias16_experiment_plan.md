@@ -2,7 +2,7 @@
 
 2026-12-06 · 硕士论文算法二 · 待执行
 
-**主方案选 `fixed_mean_bias16`。** 先用 Qwen2.5-0.5B-Instruct 验证从冻结回放到实际 GRPO 的迁移。用 `direct` → `fixed` 测共享一级尺度对训推失配（training–inference mismatch，TIM）的作用，用 `fixed` → `fixed_mean_bias16` 测稀疏中心化配方的额外收益。当前轮使用同一个未蒸馏起点，关闭 W-SVD 和 gradient mean。自蒸馏与反向梯度中心化随后独立验证。 [硕士论文总计划](masters_thesis_plan.md)
+**主方案选 `fixed_mean_bias16`。** 先用 Qwen2.5-0.5B-Instruct 打通从冻结回放到实际 GRPO 的流程，再在 Qwen3-0.6B-Base 和 Qwen3-1.7B-Base 上各跑同一组三个短程对照。用 `direct` → `fixed` 测共享一级尺度对训推失配（training–inference mismatch，TIM）的作用，用 `fixed` → `fixed_mean_bias16` 测稀疏中心化配方的额外收益。各模型的组内对照使用同一个未蒸馏起点，关闭 W-SVD 和 gradient mean。自蒸馏与反向梯度中心化随后独立验证。 [硕士论文总计划](masters_thesis_plan.md)
 
 ## 1. 参考文献与可检验假设
 
@@ -40,12 +40,15 @@
 | P0.1 · 接入与烟测 | 先在 1–2 卡上打通独立的固定 scale、激活 mean16 开关和校准文件。用现有 `tools/study_fp4_scale_mean.py` 的冻结真实激活测 pack、主路与补偿，再缩短生成长度验证两步更新和一次同卡数 checkpoint 续跑。 | `direct` 与现有参考对齐。固定路径在同一输入上对齐回放结果，并记录二级块尺度、码字、forward/dX/dW 误差及训练更新。记录两侧实际使用的 kernel，校验校准 hash 和权重版本匹配。 |
 | P0.2 · 正式固定轨迹 | 复用现有两模型和普通 DeepMath、长输入 DeepMath、技术问答轨迹。Qwen2.5-0.5B-Instruct 补一批独立数学题的长 completion 回放。固定回答 token，比较 BF16 与三个 Native 配置，同时跑共用原尺度的 mean16 对照。 | 报告 raw TIM、BF16 保真、局部重建及截幅。用冻结层输入改变 token 行数与邻居，确认量化主路和补偿各自的差异。报告精确相等 token 数，核对原有 6,125 token 结果的可重放性。 |
 | P0.3 · Native GRPO 20 步 | Qwen2.5-0.5B-Instruct，seed 42，同一种卡数跑 `direct`、`fixed`、`fixed_mean_bias16`。先跑当前已可用的进程内 rollout 路径。保存 0、5、10、20 步快照和首次更新前的 rollout。 | 每个设定完成 20 个 optimizer updates。用同版本权重测在线 TIM，在 step 0、20 做固定题集独立采样。配对报告 20 步曲线、前后各 5 步均值、最高单步 reward、有效组比例和实际吞吐。 |
-| P1.1 · 复验和长跑 | 先用 seed 43、44 复验决定结论的关键对照 `fixed` ↔ `fixed_mean_bias16`。若共享尺度的在线收益是主要结论，同样复验 `direct` ↔ `fixed`。有窗口时将原主配置和配对基线延长到已有 84 步参考区间，再评固定数学题与 MATH-500。 | 报告逐种子结果及持出得分。若短跑与长跑趋势不同，分别给出两个区间的结果。 |
-| P1.2 · 适用范围 | 优先用已有证据的 Qwen3-0.6B-Base 做固定轨迹复验。Qwen2-0.5B-Instruct 或 Qwen3-1.7B-Base 先做本地筛选，再用独立轨迹确认。若独立 rollout 引擎支持相同校准元数据与补偿，补同版本权重的跨引擎冻结回放。 | 保留收益弱的模型及不同长度结果，跨引擎结果注明 kernel、精度、张量并行方式和尺度共享口径。 |
+| P1.1 · 两个 Qwen3 Base 的 Native GRPO | 先跑 Qwen3-0.6B-Base，再跑 Qwen3-1.7B-Base。各自完成离线校准、BF16 与 Native 的固定轨迹回放、两步烟测，再用 seed 42 跑 `direct`、`fixed`、`fixed_mean_bias16` 各 20 步。0.6B 复用已有独立回放轨迹，1.7B 用同一组持出题生成自己的固定轨迹。 | 新增六个短跑结果。每个模型内配对报告 TIM、BF16 MAE、首次与最高单步 reward、前后各五步均值和有效奖励组比例。保留收益弱的模型结果。 |
+| P1.2 · 多种子与长跑 | 先用 seed 43、44 复验决定结论的关键对照 `fixed` ↔ `fixed_mean_bias16`。若共享尺度的在线收益是主要结论，同样复验 `direct` ↔ `fixed`。有窗口时选一个完成三组短跑的模型，将主配置和配对基线延长到 84 步，再评固定数学题与 MATH-500。 | 报告逐种子结果及持出得分。若短跑与长跑趋势不同，分别给出两个区间的结果。 |
+| P1.3 · 跨引擎 | 若独立 rollout 引擎支持同一校准元数据与补偿，补同版本权重的跨引擎冻结回放。 | 注明 kernel、精度、张量并行方式和尺度共享口径。 |
 
 **接入要点。** 当前在线 GRPO 入口只有 Native direct 和已有 moving mean 路径的运行校验。原回放探针用显式截幅和附加 amax 行来控制 TE 的动态量化器，这条路径先用于数值对照，单独标注附加行开销。有固定尺度实现后，再对齐其数值并测吞吐。补偿每个权重版本重算，与当前打包权重使用同一份 $\hat W$。在 optimizer update、rollout 同步和 checkpoint 加载后验证缓存刷新。训练前向若缓存补偿，反向仍需校验当前方案的均值项对 `dW` 的贡献。用无量化等价式做基准，再对齐同舍入设置的显式量化参考和超界输入的截幅梯度策略。三个 Native 主组使用同一类反向精度、舍入与梯度处理。 [GRPO 入口](../src/grpo/grpo.py) · [Native forward/backward](../src/Metis/Metis/native_fp4.py) · [校准及截幅说明](fp4_scale_mean_study.md)
 
 **控制变量和批次。** 固定模型版本、数据 split 和顺序、chat template、reward、优化器、生成参数、KV cache 策略、采样组大小和 seed。主跑暂用 0.5B launcher 配置的每卡 microbatch 8、每题 4 条 completion、全局每步 256 条 completion。保持 `steps_per_generation=4` 时，8/4/2 卡分别累积 4/8/16 步，每轮 rollout 分别生成 256/128/64 条 completion。同一组对照用同一 rank 布局和 rollout 切分。默认 completion 上限 1024，prompt 长度记录实际 TRL 是否支持并启用了 1024 token 截断。已有每卡 batch 96 的曲线作历史参照，新主矩阵按实测配置配对。 [跨卡数 batch 协议](fp4_grpo_experiments.md#effective-batch-across-gpu-counts) · [0.5B 默认配置](../configs/grpo/model_env/qwen2_5_0_5b.sh)
+
+**Qwen3 Base 的本地权重与批次。** 已确认 `/cfs/users/zhangjunyi/fp4-post-models/Qwen3-0.6B-Base` 和 `/cfs/users/zhangjunyi/fp4-post-models/Qwen3-1.7B-Base` 都有模型配置、tokenizer 和 `model.safetensors`。接入时给两者各建独立的 `_base` 启动配置，烟测中确认本地加载、模板渲染与答案判分。两模型分别校准并保存各自的 scale、通道与均值，跨模型共用题目 ID 和评测协议。同一模型的三组锁定模板和采样参数。0.6B 从 microbatch 8、`steps_per_generation=4` 起步，1.7B 从 microbatch 4、`steps_per_generation=8` 起步，8/4/2 卡的累积步数分别为 4/8/16 和 8/16/32。两者的目标均为每题 4 条、每次更新 256 条 completion。烟测按显存定最终 microbatch，组内保持实际配置一致。reward、MAE 和 TIM 的改善先在每个模型内相对自己的基线计算。 [现有 1.7B batch 参考](../configs/grpo/model_env/qwen3_1_7b.sh)
 
 ## 4. 记录指标与结论口径
 
@@ -62,5 +65,5 @@
 ## 5. 与自蒸馏、平台和算力安排衔接
 
 - **自蒸馏与梯度。** 保持总计划的 W4A16/W4A4 自蒸馏对照，按同一 W4A4 路径评估。联合矩阵用「未蒸馏/蒸馏」×「`direct`/`fixed_mean_bias16`」，主轮 `fixed` 作为尺度归因证据。gradient mean 先做同批次、同舍入的 `dX/dW` 对照，通过后固定 activation 配置，只切换 G 做短跑。 [自蒸馏与联合实验总计划](masters_thesis_plan.md#5-联合实验与论文图表)
-- **GPU 窗口。** Pro 6000 优先完成 Native P0.1–P0.3，并保存小体积可回放证据。卡数不足按 8→4→2 保持 optimizer batch，先测 rollout 和吞吐再估实际节点时。真武 810 先跑 BF16/QDQ 和通信烟测，通过原生算子及元数据验证后再扩大 Native 矩阵。QDQ 数据按后端单报，因为现有结果显示固定尺度下仍可能有残差。 [QDQ 残差结果](results/fp4_fixed_scale_qdq_logprobs.csv)
+- **GPU 窗口。** Pro 6000 先完成 Native P0.1–P0.3，再优先安排两个 Qwen3 Base 的短跑，然后增加种子和步数。卡数不足按 8→4→2 保持 optimizer batch，先测 rollout 和吞吐再估实际节点时。真武 810 先跑 BF16/QDQ 和通信烟测，通过原生算子及元数据验证后再扩大 Native 矩阵。QDQ 数据按后端单报，因为现有结果显示固定尺度下仍可能有残差。 [QDQ 残差结果](results/fp4_fixed_scale_qdq_logprobs.csv)
 - **复现和历史数据。** 平台保存每个 run 的参数、软件版本、校准及权重 hash、题目与轨迹索引、指标表和退出状态，原始日志和权重放共享盘。优先复用可追溯的 AAAI/H100 图表，记录原配置，给旧 log 重新核对指标口径。每个完成的工作项提交代码、文档和精简结果，GitHub 可用时推送。
