@@ -20,7 +20,9 @@ MAE 比值是三个输入域分别除以同模型 `direct` 后取中位数。前
 
 在线日志直接记录采样时的 raw 和 behavior log-prob，拿到相同 completion 后立即用当时的权重全序列重算。每个记录点取每个 rank 首个 rollout 的前两条样本，按 EOS 去掉后续 padding。原始数值用于诊断，损失沿用现有 GRPO 路径。启动时记录四个未更新到下一步的权重版本，分别对应 optimizer step 0、4、9、19。首批在线样本里两个固定尺度方案仍有可见残差，需要与冻结轨迹结果分别陈述。
 
-对一条实际采样的 Qwen2.5-0.5B mean16 轨迹取前 256 个 completion token，冻结初始权重，在受控的 97 个左 padding 下回放。Full forward 显式使用随 attention mask 生成的 position IDs 后，与动态 KV decode 的误差 P95 为 0，最大值约 $3.35\times 10^{-7}$。改回默认位置编号，同一 full forward 的 log-prob 差异 P95 为 1.044。受控回放的动态 KV 与 CUDA Graph decode 逐 token 相同。这验证了位置编号差异足以产生额外 TIM。该受控回放与实际在线的批形状不同，在线剩余差异仍需定位。 [位置与 cache 对照](results/native_fixed_grpo_position_probe.csv)
+对一条实际采样的 Qwen2.5-0.5B mean16 轨迹取前 256 个 completion token，冻结初始权重，在受控的 97 个左 padding 下回放。Full forward 显式使用随 attention mask 生成的 position IDs 后，与动态 KV decode 的误差 P95 为 0，最大值约 $3.35\times 10^{-7}$。改回默认位置编号，同一 full forward 的 log-prob 差异 P95 为 1.044。受控回放的动态 KV 与 CUDA Graph decode 逐 token 相同。 [位置与 cache 对照](results/native_fixed_grpo_position_probe.csv)
+
+进一步用 seed 42 重建首批真实 rollout 的提示。Rank 0 的原始张量形状是 `32×245`，首条有效 prompt 有 96 个 token，与在线日志逐位吻合。在所测的前 128 个 completion token 上，CUDA Graph decode 与在线 rollout 逐个相等，默认位置的 full 重算也逐个复现了在线 train。默认位置造成的差值 P95 为 0.893，最大值为 3.654。让 full 使用相同的 mask 相对位置后，**128 个 token 的差值全部归零**。这个结果把这一条轨迹上的差异定位到了位置编号，其他轨迹和权重版本继续实测。 [实际 32 行提示的对照](results/native_fixed_grpo_position_probe.csv)
 
 ## 运行与产物
 
@@ -31,4 +33,4 @@ bash scripts/grpo/run_native_fixed_study.sh MODEL DATASET MODE CALIBRATION OUTPU
 python tools/summarize_native_fixed_grpo.py RUN_ROOT
 ```
 
-本轮原始权重、环境、训练日志与 token 轨迹位于 `/cfs/users/zhangjunyi/fp4-mean16-2026-12-06.xPGYOz`。`reward-summary.csv` 的 `steps` 和 `complete` 标记当前覆盖范围，`last5_mean` 在完整 20 步后才作为第 16–20 步均值使用。`same-weight-tim-summary.csv` 按模型、配置和权重版本汇总。持出集评测入口见 [eval_native_fixed_grpo.py](../tools/eval_native_fixed_grpo.py)。
+本轮原始权重、环境、训练日志与 token 轨迹位于 `/cfs/users/zhangjunyi/fp4-mean16-2026-12-06.xPGYOz`。`reward-summary.csv` 的 `steps` 和 `complete` 标记当前覆盖范围，`last5_mean` 在完整 20 步后才作为第 16–20 步均值使用。`same-weight-tim-summary.csv` 按模型、配置和权重版本汇总。持出集评测在训练后排队运行，使用 shard 3 的 256 题，每题四条 completion，汇总为 `heldout-summary.csv`。 [持出集评测入口](../tools/eval_native_fixed_grpo.py)

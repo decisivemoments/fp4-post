@@ -18,6 +18,8 @@ def main():
     parser.add_argument("--model", required=True)
     parser.add_argument("--calibration", type=Path, required=True)
     parser.add_argument("--trace", type=Path, required=True)
+    parser.add_argument("--prompt-batch", type=Path, help="Exact padded input_ids and attention_mask from rollout.")
+    parser.add_argument("--autocast", action="store_true", help="Use the training process's BF16 autocast math.")
     parser.add_argument("--tokens", type=int, default=128)
     parser.add_argument("--padding", type=int, default=97)
     args = parser.parse_args()
@@ -31,11 +33,17 @@ def main():
     set_native_fixed_profile(model, calibration["profiles"], "fixed_mean_bias16")
     row = json.loads(args.trace.read_text().splitlines()[0])
     target = torch.tensor([row["completion_ids"][:args.tokens]], device="cuda")
-    prompt = torch.tensor([[pad_id] * args.padding + row["prompt_ids"]], device="cuda")
-    prompt_mask = torch.ones_like(prompt)
-    prompt_mask[:, :args.padding] = 0
-    sequence = torch.cat((prompt, target), dim=1)
-    mask = torch.cat((prompt_mask, torch.ones_like(target)), dim=1)
+    if args.prompt_batch:
+        batch = torch.load(args.prompt_batch, map_location="cuda", weights_only=True)
+        prompt, prompt_mask = batch["input_ids"], batch["attention_mask"]
+        if prompt[0][prompt_mask[0].bool()].tolist() != row["prompt_ids"]:
+            raise ValueError("Reconstructed prompt batch does not match the recorded first prompt.")
+    else:
+        prompt = torch.tensor([[pad_id] * args.padding + row["prompt_ids"]], device="cuda")
+        prompt_mask = torch.ones_like(prompt)
+        prompt_mask[:, :args.padding] = 0
+    sequence = torch.cat((prompt[:1], target), dim=1)
+    mask = torch.cat((prompt_mask[:1], torch.ones_like(target)), dim=1)
     positions = mask.cumsum(-1).sub(1).masked_fill(mask.eq(0), 1)
 
     def full(position_ids):
@@ -48,7 +56,8 @@ def main():
 
         def process(ids, scores):
             tracker(ids, scores)
-            forced = target[:, ids.shape[1] - prompt.shape[1]:ids.shape[1] - prompt.shape[1] + 1]
+            column = ids.shape[1] - prompt.shape[1]
+            forced = target[:, column:column + 1].expand(ids.shape[0], -1)
             return torch.full_like(scores, -torch.inf).scatter(1, forced, 0.0)
 
         params = dict(input_ids=prompt, attention_mask=prompt_mask,
@@ -57,13 +66,14 @@ def main():
                       logits_processor=LogitsProcessorList([process]))
         output = (generate_with_cuda_graph(model, model.generate, **params) if graph else model.generate(**params))
         tracker.finish(output)
-        torch.testing.assert_close(output, sequence, rtol=0, atol=0)
+        torch.testing.assert_close(output[:1], sequence, rtol=0, atol=0)
         return torch.stack(tracker.chosen, dim=1)
 
-    reference = full(positions)
-    default = full(None)
-    dynamic = generation(False)
-    static = generation(True)
+    with torch.autocast("cuda", torch.bfloat16, enabled=args.autocast):
+        reference = full(positions)
+        default = full(None)
+        dynamic = generation(False)
+        static = generation(True)
     online_rollout = torch.tensor([row["rollout_raw"][:args.tokens]], device="cuda")
     online_full = torch.tensor([row["train_raw"][:args.tokens]], device="cuda")
     for label, a, b in (
@@ -73,6 +83,7 @@ def main():
         ("dynamic_vs_graph_decode", dynamic, static),
         ("online_rollout_vs_graph_decode", online_rollout, static),
         ("online_train_vs_full_explicit", online_full, reference),
+        ("online_train_vs_full_default", online_full, default),
     ):
         delta = (a - b).abs().flatten()
         print(json.dumps(dict(comparison=label, tokens=delta.numel(), exact=int(delta.eq(0).sum()),

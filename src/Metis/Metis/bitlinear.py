@@ -786,7 +786,7 @@ class BitLinear(nn.Module):
         activation = x.detach().to(self.compute_dtype)
         flat = activation.reshape(-1, x.shape[-1])
         mean = None
-        if self.native_fixed_amax is not None:
+        if getattr(self, "native_fixed_amax", None) is not None:
             mean = self.native_fixed_mean
             residual = flat if mean is None else flat - mean
             conditioned = condition_fp4_input(residual, self.native_fixed_amax)
@@ -847,7 +847,7 @@ class BitLinear(nn.Module):
         return super()._apply(fn, recurse=recurse)
     
     def forward(self, x: torch.Tensor) -> torch.Tensor:
-        if self.native_fixed_amax is not None:
+        if getattr(self, "native_fixed_amax", None) is not None:
             shared_input, mean = self._get_shared_native_input(x)
             return self.warmup_linear(x, native_mean=mean, native_shared_input=shared_input,
                                       native_fixed_amax=self.native_fixed_amax)

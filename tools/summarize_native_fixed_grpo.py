@@ -59,11 +59,35 @@ def summarize(root):
     return rewards, mismatch
 
 
+def summarize_heldout(root):
+    results = []
+    for file in sorted((root / "heldout").glob("*/*/step-*.jsonl")):
+        groups = defaultdict(list)
+        lengths, terminated = [], []
+        for line in file.read_text().splitlines(keepends=True):
+            if not line.endswith("\n"):
+                continue
+            row = json.loads(line)
+            groups[row["prompt_id"]].append(float(row["reward"] or 0))
+            lengths.append(row["length"])
+            terminated.append(row["terminated"])
+        if groups:
+            results.append(dict(
+                model=file.parent.parent.name, mode=file.parent.name, optimizer_step=file.stem.split("-")[-1],
+                prompts=len(groups), completions=len(lengths), accuracy=mean(mean(group) for group in groups.values()),
+                effective_groups=mean(min(group) != max(group) for group in groups.values()),
+                mean_length=mean(lengths), terminated_fraction=mean(terminated),
+            ))
+    return results
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("root", type=Path)
     args = parser.parse_args()
-    for filename, rows in zip(("reward-summary.csv", "same-weight-tim-summary.csv"), summarize(args.root), strict=True):
+    files = ("reward-summary.csv", "same-weight-tim-summary.csv", "heldout-summary.csv")
+    results = (*summarize(args.root), summarize_heldout(args.root))
+    for filename, rows in zip(files, results, strict=True):
         if rows:
             with (args.root / filename).open("w", newline="") as f:
                 writer = csv.DictWriter(f, fieldnames=list(rows[0]))
