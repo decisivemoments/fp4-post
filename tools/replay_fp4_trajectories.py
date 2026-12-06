@@ -23,7 +23,7 @@ def write_csv(path, rows):
         writer.writerows(rows)
 
 
-def replay(model, tokens, mask, prompt_width, label, captures):
+def replay(model, tokens, mask, prompt_width, label, captures, *, prefill_first=False):
     position = mask.cumsum(-1).sub(1).masked_fill(~mask.bool(), 1)
     completion = tokens[:, prompt_width:]
     hooks = []
@@ -43,11 +43,15 @@ def replay(model, tokens, mask, prompt_width, label, captures):
 
                 hooks.append(layer.get_submodule(name).register_forward_pre_hook(capture))
 
-    logits = model(input_ids=tokens, attention_mask=mask, position_ids=position, use_cache=False).logits
-    full = logits[:, prompt_width - 1:-1].float().log_softmax(-1).gather(
-        -1, completion.unsqueeze(-1)
-    ).squeeze(-1).cpu()
-    del logits
+    def recompute_full():
+        phase[0] = "full"
+        logits = model(input_ids=tokens, attention_mask=mask, position_ids=position, use_cache=False).logits
+        return logits[:, prompt_width - 1:-1].float().log_softmax(-1).gather(
+            -1, completion.unsqueeze(-1)
+        ).squeeze(-1).cpu()
+
+    if not prefill_first:
+        full = recompute_full()
     phase[0] = "prefill"
     step = model(input_ids=tokens[:, :prompt_width], attention_mask=mask[:, :prompt_width],
                  position_ids=position[:, :prompt_width], use_cache=True, logits_to_keep=1)
@@ -62,6 +66,9 @@ def replay(model, tokens, mask, prompt_width, label, captures):
             step = model(input_ids=tokens[:, stop - 1:stop], attention_mask=mask[:, :stop],
                          position_ids=position[:, stop - 1:stop], past_key_values=step.past_key_values,
                          use_cache=True, logits_to_keep=1)
+    if prefill_first:
+        del step
+        full = recompute_full()
     for hook in hooks:
         hook.remove()
     return full, torch.cat(incremental, dim=1)

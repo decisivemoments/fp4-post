@@ -58,6 +58,60 @@ Native（CSV 中 `native`）使用 TE 打包 NVFP4 并执行原生 FP4 GEMM。QD
 
 **截幅率**（`clip_fraction`）是固定尺度的回放中，量化前绝对值超过校准上限的激活残差元素占比。ppm 表示每百万个元素中的个数。在六组复验中，固定尺度和固定尺度加 mean16 的最大截幅率分别约 1.9 ppm 和 1.6 ppm。峰值通道旁路的固定配置最多约 32 ppm，且 native 剩下可见的训推差。旁路保留 16 个激活通道的原始值，用反量化后的同一 FP4 权重在 FP32 补回，因而比将这些通道的均值补回更贵。首轮对比中，**在同一次调用内重新估计全通道 mean** 的 QDQ P95 比值为 1.107，12 组中有 4 组改善。后续若用动态均值，需要单独验证两侧统计量对齐。
 
+### 从本批 prefill 获取固定尺度
+
+沿用两模型、三类输入和原来的 6,125 个有效 token，每个模型和数据组有 16 条轨迹。回放先做该配置自身的 prefill，再走 KV-cache decode，最后用同一份 prefill 统计量做 full-forward。每个线性投影从当前批 prefill 的输入取峰值，固定一级 scale 到该批回放结束。主表从原始 prefill 激活取峰值，补充对照在 prefill 先减 mean 再取峰值。两套固定尺度的二级块尺度都实时计算，超出 prefill 校准范围的残差会截幅。
+
+| CSV `mode` 的命名 | 一级 scale 来源 | 均值来源 |
+| --- | --- | --- |
+| `prefill_fixed` | 本批原始 prefill | 直接量化激活 |
+| `prefill_fixed_prefill_mean_{k}` | 本批原始 prefill | 用 prefill 有效 token 算一次并共享 |
+| `prefill_fixed_local_mean_{k}` | 本批原始 prefill | 每次线性层调用各算各的 |
+| `dynamic_local_mean_{k}` | 本次调用减均值后的残差 | 每次线性层调用各算各的 |
+| `prefill_residual_fixed_prefill_mean_{k}` | 本批 prefill 减共享均值后的残差 | 用 prefill 有效 token 算一次并共享 |
+| `prefill_residual_fixed_local_mean_{k}` | 本批 prefill 减当次局部均值后的残差 | 每次线性层调用各算各的 |
+
+`{k}` 取 `all`、`16`、`32`、`64`。数字表示按绝对均值排序选出的通道数，实际减去带符号均值。局部均值使用该次调用传入的所有行，包括 padding，Top-K 通道也在每次调用重新选。共享均值和补偿保持整批固定。取峰值时包含实际进入量化器的 padding 行，与原实验的校准峰值口径一致。
+
+本批 prefill 补测沿用原表的配对比值。P95、P99 和 Decode BF16 MAE 分别按各组的同后端 direct 指标归一化，再取六组中位数。Native 相等 token 数用原始差异统计，分母都是 6,125。
+
+| CSV `mode` | Native P95 / P99 比值 | Native Decode BF16 MAE 比值 | Native 相等 token 数 | QDQ P95 / P99 比值 | QDQ Decode BF16 MAE 比值 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| `prefill_fixed` | 0.000 / 0.000 | 1.016 | 6,125 | 0.852 / 0.905 | 0.979 |
+| `prefill_fixed_prefill_mean_all` | 0.000 / 0.000 | 1.049 | 6,125 | 0.759 / 0.840 | 1.010 |
+| `prefill_fixed_prefill_mean_16` | 0.000 / 0.000 | 1.028 | 6,125 | 0.773 / 0.882 | 0.959 |
+| `prefill_fixed_prefill_mean_32` | 0.000 / 0.000 | 1.005 | 6,078 | 0.796 / 0.859 | 1.029 |
+| `prefill_fixed_prefill_mean_64` | 0.000 / 0.000 | 1.036 | 6,063 | 0.771 / 0.880 | 1.004 |
+| `prefill_fixed_local_mean_all` | 1.154 / 1.037 | 1.053 | 3 | 1.145 / 1.216 | 1.009 |
+| `prefill_fixed_local_mean_16` | 0.984 / 0.984 | 0.954 | 4 | 1.031 / 1.030 | 0.941 |
+| `prefill_fixed_local_mean_32` | 0.964 / 0.942 | 0.958 | 4 | 1.009 / 1.076 | 0.935 |
+| `prefill_fixed_local_mean_64` | 0.970 / 0.899 | 0.989 | 4 | 1.009 / 1.043 | 0.973 |
+| `dynamic_local_mean_all` | 0.992 / 1.060 | 0.942 | 1 | 1.357 / 1.481 | 1.084 |
+| `dynamic_local_mean_16` | 0.963 / 0.958 | 0.883 | 3 | 0.992 / 0.932 | 0.923 |
+| `dynamic_local_mean_32` | 0.993 / 0.859 | 0.966 | 2 | 0.935 / 0.924 | 0.927 |
+| `dynamic_local_mean_64` | 0.939 / 0.912 | 0.941 | 9 | 1.145 / 1.153 | 0.911 |
+
+Native 只固定尺度、再加全通道共享 prefill mean、再加共享 Top-16 mean，这三组均逐 token 相等。共享 Top-32 和 Top-64 的 P95/P99 比值中位数也为 0，但仍分别有 47 和 62 个 token 的 log-prob 不同。QDQ 共享 prefill mean 的四组均降低了配对 P95 中位数。使用局部均值时，即使共享一级 scale，full 和 decode 仍会算出不同的均值和 Top-K，Native 的原始 P95 中位数回到 0.737–0.869。
+
+#### 用 prefill 残差的峰值定尺度
+
+下面八组固定的是 prefill 减去当次对应均值后残差的峰值，其他设置沿用上表。
+
+| CSV `mode` | Native P95 / P99 比值 | Native Decode BF16 MAE 比值 | Native 相等 token 数 | QDQ P95 / P99 比值 | QDQ Decode BF16 MAE 比值 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| `prefill_residual_fixed_prefill_mean_all` | 0.000 / 0.000 | 0.989 | 6,112 | 0.827 / 0.905 | 1.027 |
+| `prefill_residual_fixed_prefill_mean_16` | 0.000 / 0.000 | 1.049 | 6,125 | 0.763 / 0.822 | 1.003 |
+| `prefill_residual_fixed_prefill_mean_32` | 0.000 / 0.000 | 1.016 | 6,125 | 0.809 / 0.831 | 1.040 |
+| `prefill_residual_fixed_prefill_mean_64` | 0.000 / 0.000 | 1.021 | 6,125 | 0.747 / 0.766 | 1.034 |
+| `prefill_residual_fixed_local_mean_all` | 1.107 / 1.028 | 0.955 | 2 | 1.303 / 1.266 | 1.065 |
+| `prefill_residual_fixed_local_mean_16` | 0.993 / 1.017 | 0.898 | 3 | 0.984 / 1.014 | 0.933 |
+| `prefill_residual_fixed_local_mean_32` | 0.950 / 0.991 | 0.948 | 5 | 1.042 / 1.069 | 0.960 |
+| `prefill_residual_fixed_local_mean_64` | 0.962 / 0.891 | 0.951 | 3 | 1.001 / 1.176 | 0.960 |
+
+用残差定尺度后，Native 共享 Top-16、Top-32、Top-64 都逐 token 相等，共享全通道 mean 则有 13 个 token 残留差异。固定尺度的取峰值位置会影响极少数 token 的端到端一致性。这里的回放保持 checkpoint 和 batch 不变。
+
+[逐模型与输入的 log-prob 原始结果](results/fp4_prefill_logprobs.csv) · [全组配对汇总](results/fp4_prefill_logprob_rollup.csv)
+
 ### 为什么固定 scale 后 QDQ 还有残余
 
 固定全局 scale 能消除同一个输入块对周围 token 的尺度依赖。整条模型路径逐位相等还要求激活输入、算子及其舍入效果都一致。QDQ 先把量化值反量化成 BF16，再调用 BF16 `F.linear`。Native 把 FP4 码值与块尺度交给 `torch._scaled_mm`，再乘张量级尺度。全序列和增量 decode 的矩阵高度不同，GEMM 可以采用不同的归约策略。 [PyTorch 数值精度说明](https://docs.pytorch.org/docs/stable/notes/numerical_accuracy.html)
@@ -105,6 +159,38 @@ Native（CSV 中 `native`）使用 TE 打包 NVFP4 并执行原生 FP4 GEMM。QD
 
 这组结果支持将 **共享固定 scale** 用于训推一致性，将 **按绝对均值选通道的 mean16** 用于降低量化误差。第一轮 GRPO 候选可固定权重路径并比较 direct、固定 scale、固定 scale 加 mean16。峰值旁路作为精度上限及机制对照。这里没有做 GRPO 更新，跨引擎、真实在线采样概率和梯度 mean 仍需单独验证。
 
+### 本批 prefill 固定尺度的重建误差
+
+冻结 BF16 模型，捕获同一个批次的 prefill 激活和待量化激活。在相同激活上测试尺度与均值，补回均值后比较相对 L2。每个矩阵的误差除以匹配的 direct FP4 误差，再取中位数。Full 有 72 个配对矩阵，decode 有 288 个。单独的 prefill、误差绝对值和改善观测数见 CSV。
+
+| CSV `mode` | Native Full | Native Decode | QDQ Full | QDQ Decode |
+| --- | ---: | ---: | ---: | ---: |
+| `prefill_fixed` | 1.000 | 1.000 | 1.000 | 1.000 |
+| `prefill_fixed_prefill_mean_all` | 0.907 | 0.913 | 0.907 | 0.913 |
+| `prefill_fixed_prefill_mean_16` | 0.945 | 0.944 | 0.945 | 0.946 |
+| `prefill_fixed_prefill_mean_32` | 0.935 | 0.933 | 0.938 | 0.936 |
+| `prefill_fixed_prefill_mean_64` | 0.928 | 0.927 | 0.929 | 0.930 |
+| `prefill_fixed_local_mean_all` | 0.944 | 0.781 | 0.944 | 0.786 |
+| `prefill_fixed_local_mean_16` | 0.949 | 0.887 | 0.951 | 0.890 |
+| `prefill_fixed_local_mean_32` | 0.944 | 0.872 | 0.946 | 0.873 |
+| `prefill_fixed_local_mean_64` | 0.943 | 0.855 | 0.944 | 0.856 |
+| `dynamic_local_mean_all` | 0.943 | 0.777 | 0.943 | 0.782 |
+| `dynamic_local_mean_16` | 0.949 | 0.887 | 0.951 | 0.891 |
+| `dynamic_local_mean_32` | 0.943 | 0.870 | 0.946 | 0.872 |
+| `dynamic_local_mean_64` | 0.942 | 0.853 | 0.945 | 0.853 |
+| `prefill_residual_fixed_prefill_mean_all` | 0.906 | 0.914 | 0.907 | 0.917 |
+| `prefill_residual_fixed_prefill_mean_16` | 0.942 | 0.943 | 0.944 | 0.946 |
+| `prefill_residual_fixed_prefill_mean_32` | 0.934 | 0.935 | 0.938 | 0.936 |
+| `prefill_residual_fixed_prefill_mean_64` | 0.928 | 0.929 | 0.928 | 0.930 |
+| `prefill_residual_fixed_local_mean_all` | 0.944 | 0.781 | 0.944 | 0.789 |
+| `prefill_residual_fixed_local_mean_16` | 0.949 | 0.887 | 0.950 | 0.890 |
+| `prefill_residual_fixed_local_mean_32` | 0.943 | 0.873 | 0.946 | 0.873 |
+| `prefill_residual_fixed_local_mean_64` | 0.942 | 0.854 | 0.943 | 0.855 |
+
+只固定 prefill 尺度对局部重建影响很小。Native 共享全通道 prefill mean 时，full 和 decode 重建误差分别下降 9.3% 和 8.7%。固定尺度加全通道局部均值将 decode 重建误差降了 21.9%，同时保留了端到端 mismatch。两项读数分别反映局部量化精度和整条计算路径的一致性。
+
+[逐配置重建误差及比较次数](results/fp4_prefill_reconstruction.csv)
+
 ## 复现和数据
 
 另有补充对照定位了 FP32 峰值旁路的残余 mismatch，并比较了固定尺度加局部均值、全局缩放前后均值和 E2M1 归零统计。 [固定尺度旁路与缩放后均值](fp4_prescale_mean_followup.md)
@@ -114,3 +200,5 @@ Native（CSV 中 `native`）使用 TE 打包 NVFP4 并执行原生 FP4 GEMM。QD
 [逐组 log-prob](results/fp4_scale_mean_logprobs.csv) · [跨组统计](results/fp4_scale_mean_logprob_rollup.csv) · [固定激活重建](results/fp4_scale_mean_reconstruction.csv) · [amax 来源](results/fp4_scale_mean_amax_sources.csv)
 
 使用 [实验入口](../tools/study_fp4_scale_mean.py) 和 [结果汇总入口](../tools/summarize_fp4_scale_mean.py)。默认运行首轮，加 `--bypass-only` 运行峰值旁路，加 `--shape-control-only` 运行零附加行对照。独立复验使用 `--validation --count 16 --tokens 64`。安装和离线路径沿用[单卡回放说明](fp4_fixed_trajectory_baseline.md)，启用 `METIS_NATIVE_FP4_QUANTIZER=te`。原始轨迹、校准参数、分阶段激活统计和完整日志位于共享输出目录 `outputs/grpo/scale-mean-study-2026-12-05.14RFE5`。
+
+本批 prefill 补测复用原独立复验的 `replay-inputs.pt`。[回放与重建脚本](../tools/study_nvfp4_prefill_fixed.py)通过 `--backend` 选择 Native 或 QDQ，用 `--residual-bound-only` 单独跑 prefill 残差定尺度分支。[汇总脚本](../tools/summarize_nvfp4_prefill_fixed.py)通过 `--residual-runs` 合并这一分支。主实验和残差对照的原始输出分别在 `outputs/grpo/nvfp4-prefill-fixed-2026-12-06.nKUt77` 和 `outputs/grpo/nvfp4-prefill-fixed-2026-12-06.nKUt77-residual`。
