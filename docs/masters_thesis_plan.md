@@ -1,6 +1,6 @@
 # NVFP4 强化学习后训练硕士论文研究计划
 
-讨论稿 · 2026-12-05
+讨论稿 · 2026-12-06
 
 ## 1. 论文定位与交付目标
 
@@ -63,22 +63,22 @@ FourSight 观察到训练–推理 mismatch 的尾部 token 集中于部分序�
 
 设目标 token 的某个 16 元素块为 $x_b$，理想块尺度为 $u_b=\max|x_b|/6$，同次量化的张量级反量化尺度为 $g=\max_b u_b/448$。存储的块尺度是 $s_b=\operatorname{round}_{E4M3}(u_b/g)$，有效反量化尺度是 $g\,s_b$。当输入从 decode 的 $B\times1\times H$ 换成 prefill 或训练重算的 $B\times T\times H$，其他行可能改变 $g$。即使目标块的 $u_b$ 和 E2M1 码值不变，$g\,s_b$ 也可能变化。若 E4M3 不舍入，理想的两级尺度会相消。代码里 torch pack 明确用未舍入块尺度生成 E2M1 码字，TE/native 需实测码字、块尺度、有效尺度以及 GEMM 输出。Tensor Core 舍入或累加顺序用单独的算子对照。 [NVFP4 格式](https://docs.nvidia.com/deeplearning/transformer-engine-releases/release-2.16/user-guide/features/low_precision_training/nvfp4/nvfp4.html) · [QDQ 实现](../src/Metis/Metis/quant.py) · [native 实现](../src/Metis/Metis/native_fp4.py)
 
-候选方法先减去每通道均值 $\mu$，量化残差 $x-\mu$，以高精度补回均值对矩阵乘的贡献。若固定通道偏移占据了动态范围，中心化有机会减小有效尺度漂移。稀疏尖峰或由不同 token 集合计算的均值也可能扩大漂移。现有 mean 在 decode 使用 prefill 加当前 token 的累计均值，训练侧全序列均值可能包含未来回答。因此要区分**中心化本身的收益**和**均值策略自身引入的训推差异**。优先候选是同一批次、同一口径的 prefill 均值在 rollout 和训练重算中复用。固定校准均值也用于低开销对照。 [现有均值计算](../src/Metis/Metis/bitlinear.py)
+主方案定为 **`fixed_mean_bias16`**。每层用独立校准集选择绝对均值最大的 16 个激活通道，减去带符号均值 $\mu$，按校准集的残差峰值固定一级尺度，再补回均值投影。rollout 和训练重算共用这份统计量。动态 moving mean 在 decode 和全序列重算所看的 token 不同，作为历史方案保留。共享本批 prefill 统计量已作为校准来源对照，当前 Native 结果显示它能保持逐 token 一致，但 BF16 MAE 收益不及离线校准。 [多模型尺度与均值结果](fp4_scale_mean_study.md) · [Native 在线实验计划](fp4_fixed_mean_bias16_experiment_plan.md)
 
 理论推导先限定在相同目标块、相同码字的反事实中。若两次有效尺度的舍入误差分别是 $e_1$ 和 $e_2$，单元素反量化差异为 $|c|\,|e_1-e_2|\le 6(|e_1|+|e_2|)$，其中 $c$ 是 E2M1 码值。这个式子把量化上下文的影响落到可测的尺度误差上。若实现使用已舍入的块尺度编码，再增加码值变化项。mean 的效果用同块前后对照检验，分别量化共享均值、量化块重建误差和整层输出误差。
 
 实现上将 activation mean 与 gradient mean 独立开关，允许两者在 W-SVD 关闭时分别运行。现有 native 启动校验把 moving mean 与 W-SVD 和三项选项绑定，需要先解耦并做前向与 dX、dW 的数值校验。activation mean 用固定轨迹检验其前向误差及 TIM。gradient mean 在冻结的同一反向批次上测量 $G-\mu_G$ 的量化误差以及补偿后的 dX、dW 误差，参考为 BF16，舍入方式与随机种子对齐。它只在更新后可能通过改变权重间接影响后续 rollout，用相同起点的短程 GRPO 检验。首轮单卡反事实中，共享 scale 消除了固定块的漂移，共享 prefill mean 的效果因层而异。后续扩大样本后，再决定 mean 对 TIM 的叙事范围。 [固定轨迹首轮结果](fp4_fixed_trajectory_baseline.md)
 
-全模型证据已更新。四模型三类输入的短轨迹和两模型的独立长轨迹复验支持共享固定 scale 降低训推差异。局部重建实验支持共享 activation mean 降低量化误差，按绝对均值选 16 个通道保留了部分收益，而峰值通道上的均值往往远小于尖峰。下一项在线消融优先保持 W-SVD 关闭，比较 direct、固定 scale 与固定 scale 加 mean16，分别记录 BF16 保真与一致性。 [多模型尺度与均值结果](fp4_scale_mean_study.md)
+独立复验中 `fixed` 和 `fixed_mean_bias16` 都在 6,125 个 token 上精确一致。加入 mean16 后，相对 `direct` 的 BF16 MAE 中位比值由 `0.972/0.985` 降为 `0.932/0.906`（decode/full）。局部重建实验支持共享 activation mean 降低量化误差。峰值旁路的失配在固定累加顺序后同样归零，mean16 每个权重版本可以只算一次共享补偿向量。在线训练与吞吐是下一阶段的证据。 [多模型尺度与均值结果](fp4_scale_mean_study.md) · [旁路消融](fp4_prescale_mean_followup.md)
 
 ### 4.2 证据链与验收
 
 | 优先级 | 实验 | 验收读数 |
 | --- | --- | --- |
 | P0 | 同块反事实重放 | 从同一 BF16 前向捕获代表性的 q/k/v/o 与 MLP 输入。保持目标 token 的 16 元素块、权重、舍入与 dtype 不变，周围行换成真实 decode/prefill/训练样本，另加单个 outlier 作机制对照。对比动态 scale 和训练/rollout 两侧共用的固定 scale，输出全局尺度比、存储及有效块尺度、码字变化率、相对重建误差和层输出误差。 |
-| P0 | 固定轨迹回放 | 冻结同一 checkpoint 和一组回答 token，分别走 KV-cache decode 与一次性 teacher-forced 重算。统一 token 位移、mask、padding、position IDs 和采样变换。建立 BF16 对照，比较 direct 动态 scale、仅固定 scale、现有 moving mean、共享 prefill mean。使用 QATFactory 的校准静态激活尺度作为重要参照，校准集隔离并记录越界与饱和。必要时再测“共享均值＋固定 scale”。 |
+| P0 | 固定轨迹回放 | 冻结同一 checkpoint 和一组回答 token，分别走 KV-cache decode 与一次性 teacher-forced 重算。统一 token 位移、mask、padding、position IDs 和采样变换。按 BF16、`direct`、`fixed` 和 `fixed_mean_bias16` 复验。隔离校准集，记录越界与饱和，用共享 prefill 和旁路结果界定方法范围。 |
 | P0 | 训推指标与实现核对 | 用相同 prefix 和词表对齐的 **raw log-prob** 诊断前向误差，再单独统计按相同采样规则得到的行为 log-prob 与训练重算之差。报告绝对差 P50/P95/P99、序列尾部集中程度、按 token 位置的误差、重要性比率和裁剪占比。先做 BF16 自重放和一条逐 token 对齐用例，确认已有 capture 与 reward 回调没有错步。 |
-| P1 | GRPO 与方式对照 | 保持蒸馏状态、权重路径、梯度量化和批次一致，独立切换激活 mean。比较 20 步的 mismatch 尾部、有效奖励组和 reward；有余量再加固定 scale 或过滤基线及长跑。 |
+| P0 | Native GRPO 首轮 | 先接入固定尺度与 mean16，校验 forward、dX 与 dW、版本同步和 batch 账目。Qwen2.5-0.5B-Instruct 从未蒸馏起点跑 `direct`、`fixed`、`fixed_mean_bias16` 各 20 步，统一反向配置、批次与种子，记录同版本 TIM、reward、有效奖励组和吞吐。详见[专项计划](fp4_fixed_mean_bias16_experiment_plan.md)。 |
 
 以 $\Delta_t=\log p_\mathrm{train}(y_t\mid x,y_{<t})-\log p_\mathrm{rollout}(y_t\mid x,y_{<t})$ 连接数值误差和策略更新，相同轨迹上的概率比为 $\exp(\Delta_t)$。该量单独记录与策略参数更新带来的变化，解释时同时检查 ratio 尾部和实际裁剪行为。算法章的毕业证据至少要同时覆盖**冻结轨迹上的 mismatch**和**量化层的干预证据**。若固定 scale 消掉主要差距，优先围绕共享 scale 与 mean 的增量来写。若 mean 只降低量化重建误差，章节应收敛到观察到的作用，或调整为共享统计量的方法。若主要误差来自算子或 cache 路径，则报告动态尺度贡献的实测边界，再决定从哪项干预推进。
 
@@ -86,7 +86,7 @@ FourSight 观察到训练–推理 mismatch 的尾部 token 集中于部分序�
 
 ## 5. 联合实验与论文图表
 
-毕业主矩阵固定 W-SVD 关闭、模型、数据顺序和采样设置，比较 direct FP4、仅蒸馏、仅均值校正、蒸馏＋均值校正，另有纯 BF16 锚点。算法二先在低成本回放里做 A/G 的四项对照（都关、只开 A、只开 G、都开），再事先按误差和 TIM 指标选定进入主矩阵的 mean 配置。若需要归因于梯度校正，补一组 A 固定、只切 G 的 20 步对照。主矩阵先统一用 QDQ 做四组 20 步，至少保留一个共同种子。已有 baseline 在配置完全对齐时可复用。第二个种子优先复跑影响论文结论的对照，native 复测优先做冻结轨迹和一个关键的短程对照。20 步用于验证起步。长期稳定性通过更长训练和 checkpoint 评测补证。
+联合主矩阵固定 W-SVD 关闭、模型、数据顺序和采样设置，比较「未蒸馏/蒸馏」与「`direct`/`fixed_mean_bias16`」的四种组合，另有纯 BF16 锚点。Pro 6000 窗口先交付未蒸馏 Native 三组 20 步，将 `fixed` 保留为尺度归因对照。完成 QATFactory 口径的蒸馏评测后，再补两组蒸馏起点的对照。联合配置优先用同一 Native 后端。若只具备 QDQ，先做该后端的冻结回放和有效性核对，整张 QDQ 矩阵按后端独立报告。反向梯度中心化先做同批次 dX、dW 精度消融，再视结果补 A 固定、只切 G 的 20 步。已有 baseline 按实际参数匹配复用，20 步用于验证起步，长期稳定性看跨种子长跑和 checkpoint 固定集评测。 [专项实验矩阵](fp4_fixed_mean_bias16_experiment_plan.md#3-执行顺序与验收)
 
 毕业论文至少交付四组图表：
 
@@ -108,7 +108,7 @@ FourSight 观察到训练–推理 mismatch 的尾部 token 集中于部分序�
 
 ## 7. 算力安排与执行顺序
 
-资源假设是 8 卡 Pro 6000 的窗口可能较短，后续可能使用 8 卡阿里真武 810。真武 810 的软件栈和算子能力待做实机烟测。毕业主线采用已跑通或通过烟测的 BF16/QDQ；native NVFP4 质量和加速分别报告。冻结轨迹、分位数、绘图、历史审计和日志整理尽量离线执行。所有 GPU 结果同时记录 tokens 与 GPU 小时。
+资源假设是 8 卡 Pro 6000 的窗口可能较短，后续可能使用 8 卡阿里真武 810。Pro 6000 优先保全算法二的 Native 证据，BF16/QDQ 用于蒸馏和可移植对照。真武 810 的软件栈和 Native 算子能力待做实机烟测。各后端分别报告质量和吞吐。冻结轨迹、分位数、绘图、历史审计和日志整理尽量离线执行。所有 GPU 结果同时记录 tokens 与 GPU 小时。
 
 本机近期断网，模型优先取本地共享目录 `/cfs/users/zhangjunyi/fp4-post-models`。Qwen2.5-0.5B-Instruct 现有版本在 [训练资产目录](../outputs/assets/Qwen2.5-0.5B-Instruct)。先复用现有 Python、Transformers、TRL、TE 和本地数据，离线运行。后续遇到必须新增的 Python 包或缺失的模型文件，记录具体缺项与受影响实验，再确认离线 wheel 或迁移方案。
 
@@ -120,9 +120,9 @@ QAT 与 GRPO 统一按「卡数 × 每卡 microbatch × 梯度累积」固定每
 
 | 顺序 | 算力与任务 | 完成条件 |
 | --- | --- | --- |
-| 1 · P0 | 先保全 Pro 6000 证据。用少卡完成固定轨迹的 BF16/QDQ/native 回放和同块反事实，留存 checkpoint 标识、少量激活、量化尺度、token 及环境。并行整理 AAAI 历史图表出处。 | 能重放同一 token 并区分动态 scale 贡献与 BF16 自身的重算底噪。 |
+| 1 · P0 | 先保全 Pro 6000 证据。接入固定 scale 与 mean16，完成同轨迹复验、短烟测和 `direct`、`fixed`、`fixed_mean_bias16` 各 20 步。留存 checkpoint 标识、量化尺度、轨迹及环境。 | 能定位动态 scale 的贡献，交付首轮配对 TIM、BF16 保真和在线训练结果。 [专项实验计划](fp4_fixed_mean_bias16_experiment_plan.md) |
 | 2 · P0 | 0.5B 两条等监督 token 蒸馏曲线，先跑低预算检查点。只复评少量固定 prompt 再决定是否延长。 | 得到 W4A16/W4A4 在同一 W4A4 路径下的质量与成本曲线。 |
-| 3 · P0 | 开展两因素 20 步对照，复用合格旧结果。以当前 8 卡 QDQ 约 18–22 分钟/20 步估算，四组约 1.2–1.5 小时节点时间，另计蒸馏、诊断、重试和评测。 | 毕业主矩阵、算法单项证据及系统数据闭环可用。 |
+| 3 · P0 | 补齐两因素联合矩阵，复用训练参数匹配的旧结果。Native 用首轮短跑实测估算节点时间，历史 8 卡 QDQ 的 18–22 分钟/20 步作为量级参照。并行核对 AAAI 图表出处。 | 毕业主矩阵、算法单项证据及系统数据闭环可用。 |
 | 4 · P1 | 视预算补关键种子、长跑、1.5B 或第二蒸馏数据域。7B 优先复用可追溯的 AAAI 结果。 | 对关键结论补重复性和适用范围，形成投稿取舍依据。 |
 
 Pro 6000 窗口关闭后，先在真武 810 上验证 BF16 forward/backward、QDQ 支持、多卡通信、GRPO 两步与 checkpoint 续跑，再安排主矩阵。保留 FP32/BF16 可重放的 token 与选定层激活，必要时用显式模拟复现 E4M3/E2M1 诊断并与 Pro 6000 参考结果比对。若窗口紧，优先完成 **0.5B 的两章证据链、一组关键长跑和系统演示**。
