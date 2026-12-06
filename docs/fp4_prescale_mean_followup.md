@@ -65,6 +65,15 @@ $X/g-\operatorname{mean}(X/g)=(X-\operatorname{mean}(X))/g$。
 
 [全部重建汇总](results/fp4_followup_reconstruction.csv) · [端到端逐组结果及截幅率](results/fp4_followup_logprobs.csv)
 
+### 重建汇总 CSV 的误差差值
+
+这两列共用基准 `fixed_fp32_pre_local_mean`，即在原始单位以 FP32 求局部均值、先减均值再按固定的原始全局尺度缩放。对同一个模型、数据类别、层、后端和具体回放位置，分别计算当前模式和基准模式的相对 L2 重建误差 $e=\|\hat X-X\|_F/\|X\|_F$，再取 $d=|e_{\mathrm{mode}}-e_{\mathrm{baseline}}|$。
+
+- `median_absolute_l2_difference_from_fp32_pre_local` 是该行所有配对观测的 $d$ 的中位数。
+- `max_absolute_l2_difference_from_fp32_pre_local` 是相同配对集合中最大的 $d$。
+
+例如 native decode 的 `fixed_prescale_local_mean` 有 288 个配对，中位差为 0，最大差为 $1.72\times10^{-5}$。这是两种方法**相对 L2 误差标量之间的绝对差**，绝对值不保留哪一方误差更低的信息。逐元素一致性需要另外比较两种方法重建的激活。CSV 的 `median_ratio_to_fixed` 使用另一基准 `fixed`，表示当前误差除以只固定尺度时的误差，再取配对中位数。
+
 ## 复现
 
 [旁路定位脚本](../tools/probe_native_peak_bypass.py)、[均值顺序实验](../tools/study_nvfp4_prescale_mean.py)和[汇总工具](../tools/summarize_nvfp4_followups.py)复用前一轮的 `validation/<model>/replay-inputs.pt`。均值实验分别传 `--backend native` 和 `--backend qdq`。检查归零码值时使用 `--backend native --zero-stages-only`。环境沿用[单卡回放说明](fp4_fixed_trajectory_baseline.md)。原始日志、层间跟踪和逐捕获量化结果保存在 `outputs/grpo/nvfp4-followups.M2ggIA`。
