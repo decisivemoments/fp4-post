@@ -33,7 +33,7 @@ bash scripts/grpo/run_native_fixed_study.sh MODEL DATASET MODE CALIBRATION OUTPU
 python tools/summarize_native_fixed_grpo.py RUN_ROOT
 ```
 
-本轮原始权重、环境、训练日志与 token 轨迹位于 `/cfs/users/zhangjunyi/fp4-mean16-2026-12-06.xPGYOz`。`reward-summary.csv` 的 `steps` 和 `complete` 标记当前覆盖范围，`last5_mean` 在完整 20 步后才作为第 16–20 步均值使用。`same-weight-tim-summary.csv` 按模型、配置和权重版本汇总。持出集评测在训练后排队运行，使用 shard 3 的 256 题，每题四条 completion，汇总为 `heldout-summary.csv`。 [持出集评测入口](../tools/eval_native_fixed_grpo.py)
+实验根目录是 `outputs/grpo/native-fixed-mean16-2026-12-06/`。`initial/` 保留已完成的 Qwen2.5 三组、停止时的 Qwen3-0.6B eager checkpoint 和日志，以及校准和轨迹。`graph/` 保存 Qwen3-0.6B 和 1.7B 的 CUDA Graph 重跑。`reward-summary.csv` 的 `steps` 和 `complete` 标记覆盖范围，`last5_mean` 在完整 20 步后才作为第 16–20 步均值使用。`same-weight-tim-summary.csv` 按模型、配置和权重版本汇总。持出评测使用 shard 3 的 256 题，每题四条 completion，汇总为 `graph/heldout-summary.csv`。 [持出集评测入口](../tools/eval_native_fixed_grpo.py) · [输出目录约定](../AGENTS.md)
 
 ## Qwen3-0.6B 的 rollout 耗时
 
@@ -41,4 +41,4 @@ python tools/summarize_native_fixed_grpo.py RUN_ROOT
 
 在同一张卡上，固定 `fixed_mean_bias16`、32 行输入、宽度 245、强制生成 256 token，各执行路径测两次并调换顺序。计时包括 prefill、decode、采样和本次 capture。Qwen3 的 eager dynamic KV、eager static KV 和 CUDA Graph static KV 分别约为 19.90、19.84、5.62 秒。Qwen2.5 的同口径结果约为 16.20、16.16、3.71 秒。Qwen3 单独切到静态 cache 计时近似相同，启用 graph 后 rollout 约快 3.5 倍。两个模型都开 graph 时，本测例的 rollout 耗时比约 1.51。这个单卡固定长度对照衡量 rollout，正式 optimizer step 还包含重算、反向和通信。 [原始计时](results/native_rollout_cuda_graph_bench.csv) · [基准脚本](../tools/bench_native_rollout_cuda_graph.py)
 
-固定尺度实现每次量化前会截幅并附加一行以控制 amax，mean16 额外计算残差并将共享补偿加回输出。在 eager 下，这些算子的 launch 也会随每个 decode token 重复。`fixed_mean_bias16` 的一条 0.6B 冻结轨迹上，eager 和 graph 的 90 个目标 token log-prob 逐个相等。GRPO 入口允许给 Qwen3 显式设置 `GRPO_GENERATION_CUDA_GRAPH=true`，0.6B mean16 已通过生成上限 64、全局 batch 8 的单卡两步烟测。正式 20 步的 Qwen3 数据仍对应 eager，完整 1024 token 训练加速以专门复测为准。 [固定尺度前向](../src/Metis/Metis/bitlinear.py#L785) · [Graph 启动开关](../scripts/grpo/run_native_fixed_study.sh)
+固定尺度实现每次量化前会截幅并附加一行以控制 amax，mean16 额外计算残差并将共享补偿加回输出。在 eager 下，这些算子的 launch 也会随每个 decode token 重复。`fixed_mean_bias16` 的一条 0.6B 冻结轨迹上，eager 和 graph 的 90 个目标 token log-prob 逐个相等。0.6B mean16 已通过生成上限 64、全局 batch 8 的单卡两步 Graph 烟测。正式 Graph 队列用相同的 seed 42 从初始权重重跑 0.6B，每组完成后在对应卡组跑 1.7B，两个模型的三种方案都显式启用 Graph。初始 eager 作业只保存模型权重，旧结果作为独立的部分轨迹归档。 [固定尺度前向](../src/Metis/Metis/bitlinear.py#L785) · [Qwen3 Graph 队列入口](../scripts/grpo/run_qwen3_graph_study.sh)
