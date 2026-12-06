@@ -1,0 +1,3 @@
+model,mode,path,repeat,batch,prompt_width,new_tokens,seconds,tokens_per_second,peak_reserved_gib
+Qwen2.5-Math-1.5B,fixed_mean_bias16,graph_static,0,32,245,1024,28.822933096904308,1136.87249974984,6.80078125
+Qwen2.5-Math-7B,fixed_mean_bias16,graph_static,0,32,245,1024,48.10502965468913,681.1761729535879,24.009765625

@@ -38,8 +38,15 @@ qwen17="$model_root/Qwen3-1.7B-Base"
 cal06="$replay/Qwen3-0.6B-Base/replay-inputs.pt"
 cal17="$initial/qwen3-1p7-replay/replay-inputs.pt"
 
-run_model qwen3-0p6 "$qwen06" "$cal06" 8 4
-run_model qwen3-1p7 "$qwen17" "$cal17" 4 8
+case "${QWEN3_START_AT:-qwen3-0p6}" in
+    qwen3-0p6)
+        run_model qwen3-0p6 "$qwen06" "$cal06" 8 4
+        run_model qwen3-1p7 "$qwen17" "$cal17" 4 8
+        ;;
+    qwen3-1p7) run_model qwen3-1p7 "$qwen17" "$cal17" 4 8 ;;
+    heldout) ;;
+    *) printf 'Unknown Qwen3 start phase: %s\n' "$QWEN3_START_AT" >&2; exit 2 ;;
+esac
 
 evaluate() {
     local tag="$1" model="$2" profile="$3" training_root="$4" checkpoint=()

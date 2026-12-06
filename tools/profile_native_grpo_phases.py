@@ -1,6 +1,7 @@
 """Time rollout, reward preparation and training in the regular GRPO entry point."""
 
 import json
+import os
 import runpy
 import sys
 from collections import defaultdict
@@ -63,7 +64,9 @@ def main():
                    generate_seconds=generate, rollout_prepare_and_reward_seconds=generation_and_score - generate,
                    train_micro_batches=len(durations["training_step"]),
                    train_micro_batch_seconds=training_step - generation_and_score,
-                   measured_seconds=training_step)
+                   measured_seconds=training_step, rank=int(os.environ.get("RANK", "0")),
+                   peak_allocated_gib=torch.cuda.max_memory_allocated() / 2**30,
+                   peak_reserved_gib=torch.cuda.max_memory_reserved() / 2**30)
     print("GRPO_PHASE_TOTALS", json.dumps(summary), flush=True)
 
 

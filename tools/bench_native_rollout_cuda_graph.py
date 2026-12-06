@@ -21,6 +21,7 @@ def main():
     parser.add_argument("--mode", choices=("direct", "fixed", "fixed_mean_bias16"), default="fixed_mean_bias16")
     parser.add_argument("--tokens", type=int, default=256)
     parser.add_argument("--repeats", type=int, default=2)
+    parser.add_argument("--path", action="append", choices=("eager_dynamic", "eager_static", "graph_static"))
     args = parser.parse_args()
     tokenizer = AutoTokenizer.from_pretrained(args.model, local_files_only=True)
     model = AutoModelForCausalLM.from_pretrained(args.model, dtype=torch.bfloat16,
@@ -44,7 +45,7 @@ def main():
         return model.generate(**batch, generation_config=config, cache_implementation=path.removeprefix("eager_"),
                               disable_compile=True)
 
-    paths = ("eager_dynamic", "eager_static", "graph_static")
+    paths = args.path or ("eager_dynamic", "eager_static", "graph_static")
     supported = []
     for path in paths:
         try:
@@ -53,11 +54,14 @@ def main():
             print(json.dumps(dict(model=args.model, mode=args.mode, path=path, error=str(exc))), flush=True)
         else:
             supported.append(path)
+    if not supported:
+        raise RuntimeError("No requested rollout path completed warm-up.")
     for i in range(args.repeats):
         order = supported if i % 2 == 0 else list(reversed(supported))
         for path in order:
             torch.manual_seed(42)
             torch.cuda.synchronize()
+            torch.cuda.reset_peak_memory_stats()
             start = perf_counter()
             output = roll(path, args.tokens)
             torch.cuda.synchronize()
@@ -67,7 +71,8 @@ def main():
                 raise RuntimeError(f"Expected {args.tokens} tokens, got {generated}")
             print(json.dumps(dict(model=args.model, mode=args.mode, path=path, repeat=i, batch=batch_size,
                                   prompt_width=prompt_width, new_tokens=generated, seconds=seconds,
-                                  tokens_per_second=batch_size * generated / seconds)), flush=True)
+                                  tokens_per_second=batch_size * generated / seconds,
+                                  peak_reserved_gib=torch.cuda.max_memory_reserved() / 2**30)), flush=True)
 
 
 if __name__ == "__main__":

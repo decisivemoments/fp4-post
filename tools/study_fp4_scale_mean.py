@@ -329,6 +329,8 @@ def main():
     group.add_argument("--shape-control-only", action="store_true")
     group.add_argument("--validation", action="store_true",
                        help="Use disjoint shards and technical paragraphs, with the original calibration budget.")
+    group.add_argument("--calibration-only", action="store_true",
+                       help="Write profiles for GRPO without running the frozen held-out matrix.")
     args = parser.parse_args()
     if os.environ.get("METIS_NATIVE_FP4_QUANTIZER") != "te":
         parser.error("set METIS_NATIVE_FP4_QUANTIZER=te")
@@ -347,6 +349,13 @@ def main():
         dataset_rows(args.data / "train-00000-of-00010.parquet", calibration_count, 42),
         tech_rows(source_root, True, calibration_count),
     ]
+    if args.calibration_only:
+        calibration_samples = [trajectories(model, tok, rows, args.tokens) for rows in calibration_rows]
+        profiles = calibration(model, layers(model), calibration_samples)
+        path = args.output / "replay-inputs.pt"
+        torch.save({"model": str(args.model), "calibration": calibration_rows, "profiles": profiles}, path)
+        print(f"Saved calibration for {len(profiles)} projections to {path}", flush=True)
+        return
     math_shard, long_shard = (3, 4) if args.validation else (1, 2)
     heldout_rows = {
         "deepmath": dataset_rows(args.data / f"train-{math_shard:05d}-of-00010.parquet", args.count, 21),

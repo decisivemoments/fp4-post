@@ -39,17 +39,23 @@ max_steps=${GRPO_MAX_STEPS:-20}
 seed=${GRPO_SEED:-42}
 export TOKENIZERS_PARALLELISM=false METIS_NATIVE_FP4_QUANTIZER=te
 export HF_HUB_OFFLINE=1 HF_DATASETS_OFFLINE=1 NCCL_DEBUG="${NCCL_DEBUG:-WARN}"
+entry=src/grpo/grpo.py
+save_strategy=steps
+if [[ ${GRPO_PROFILE_PHASES:-false} == true ]]; then
+    entry=tools/profile_native_grpo_phases.py
+    save_strategy=no
+fi
 
 printf 'Native FP4: %s, ranks=%d, microbatch=%d, accumulation=%d, rollout=%d, seed=%s\n' \
     "$mode" "$ranks" "$microbatch" "$accumulation" "$((rank_batch * generation_steps))" "$seed"
-python -m torch.distributed.run --standalone --nproc-per-node="$ranks" src/grpo/grpo.py \
+python -m torch.distributed.run --standalone --nproc-per-node="$ranks" "$entry" \
     --dataset_name "$dataset" --dataset_train_split train \
     --model_name_or_path "$model" --dtype bfloat16 --output_dir "$output" --report_to none \
     --max_steps "$max_steps" --per_device_train_batch_size "$microbatch" \
     --gradient_accumulation_steps "$accumulation" --steps_per_generation "$generation_steps" \
     --num_generations "$generations" --max_completion_length "${GRPO_MAX_COMPLETION_LENGTH:-1024}" \
     --learning_rate 1e-6 --optim adamw_torch --seed "$seed" --data_seed "$seed" \
-    --reward_funcs accuracy_reward --eval_strategy no --save_strategy steps --save_steps "${GRPO_SAVE_STEPS:-5}" \
+    --reward_funcs accuracy_reward --eval_strategy no --save_strategy "$save_strategy" --save_steps "${GRPO_SAVE_STEPS:-5}" \
     --save_only_model "${GRPO_SAVE_ONLY_MODEL:-true}" --resume_from_checkpoint "${GRPO_RESUME:-false}" \
     --deepspeed configs/grpo/ds_config_zero2_no_offload.json --bf16 true --use_vllm false \
     --gradient_checkpointing true --logging_steps 1 --generation_use_cache true \

@@ -72,3 +72,13 @@ Graph 复用 GPU 工作提交，捕获后的注意力和投影 kernel 每次 dec
 整步相差 58.95 秒，其中 rollout 相差 55.23 秒，占约 94%。正式作业是两卡，诊断单卡复现了每卡的本地工作量，省去了两卡通信。 [分段数据](results/native_direct_graph_phase_profile.csv) · [诊断入口](../tools/profile_native_grpo_phases.py)
 
 另用合成 Q/K/V，在 batch 32、cache 长度 1268 的相同 mask、BF16 和 Graph 下测试 Transformers 的带 mask SDPA 路径，计入 K/V 展开。Qwen2.5 的 head 形状用时 0.234 ms/层，Qwen3 用时 0.670 ms/层。乘上各自层数，独立 attention 路径的差值约 13.15 ms/token。按状态固定的 4092 次 decode 粗算约 54 秒，与实际新增的 55 秒 rollout 同量级。这项合成核测量提供了注意力开销的解释，完整模型的逐算子耗时另需在真实 rollout 上抓取。 [attention 形状对照](results/native_graph_sdpa_shape.csv) · [测量脚本](../tools/bench_masked_sdpa_shapes.py)
+
+## Qwen2.5-Math 夜间队列
+
+北京时间 2026-12-06 22:04 提交，按 11 小时的用卡窗口估计。两个本地 Math Base checkpoint 都比较 `direct`、`fixed`、`fixed_mean_bias16`，每组 20 次更新，seed 42，Native FP4 + CUDA Graph，每步总共 256 条 completion。和已有实验共用隔离后的 DeepMath 训练集。1.5B 复用已有独立校准，7B 用同口径重新校准 196 个投影。 [夜间队列入口](../scripts/grpo/run_qwen25_math_overnight.sh)
+
+单卡使用同一份 32 行提示，让每条都生成满 1024 token，测 `fixed_mean_bias16` 最重候选的 rollout。1.5B 单批 28.82 秒、PyTorch 峰值保留显存 6.80 GiB，7B 单批 48.11 秒、24.01 GiB。两卡正式配置每个 rank 每步生成四批，因此纯 rollout 分别约 115 和 192 秒。1.5B 又按正式每卡负载跑了一个完整 optimizer step，实测 135.38 秒，其中 rollout 113.26 秒、训练微批次 21.02 秒。单卡计时省去了两卡通信。显存数字来自推理基准，7B 训练侧由队列中的实机更新确认。 [测量数据](results/qwen25_math_overnight_rollout.csv)
+
+现有 Qwen3 剩余训练和持出评测预计约 2–3 小时。释放卡后，1.5B 三组用六张卡并行，预计约 45–65 分钟。7B 先在两张卡验证完整 effective batch 256、生成上限 1024 的一次 mean16 optimizer update。通过后，三组并行预计约 1.5–2.5 小时。若出现显存不足，改用四卡验证并串行跑三组，预留约 3–4 小时。两种排法都保留现有计划的 20 步和全局 batch，四卡重跑单独归档。11 小时用于估算排期。
+
+Math 的状态和原始产物位于 `outputs/grpo/qwen2.5-math-native-graph-2026-12-06/`。`queue-state.log` 记录调度状态，`diagnostics/` 保存校准日志、性能试跑和 7B 训练烟测。更新计时开关时，旧 Bash 在读取原地重写的脚本尾部时退出。0.6B mean16 的 20 步及 checkpoint 已完整保存，随后接回了 1.7B。另两条旧队列在 1.7B 完成后如出现相同退出问题，会由恢复进程接续持出评测。
