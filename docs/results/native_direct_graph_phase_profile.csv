@@ -1,0 +1,3 @@
+model,rollout_calls,graph_replays,eager_decode_steps,generate_seconds,rollout_prepare_and_reward_seconds,train_micro_batches,train_micro_batch_seconds,measured_seconds
+Qwen2.5-0.5B-Instruct,4,4092,0,62.19189471239224,1.1173963667824864,16,7.1823696927167475,70.49166077189147
+Qwen3-0.6B-Base,4,4092,0,117.41760402917862,1.1568885282613337,16,10.863285516854376,129.43777807429433

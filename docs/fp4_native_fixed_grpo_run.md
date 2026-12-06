@@ -44,3 +44,31 @@ python tools/summarize_native_fixed_grpo.py RUN_ROOT
 固定尺度实现每次量化前会截幅并附加一行以控制 amax，mean16 额外计算残差并将共享补偿加回输出。在 eager 下，这些算子的 launch 也会随每个 decode token 重复。`fixed_mean_bias16` 的一条 0.6B 冻结轨迹上，eager 和 graph 的 90 个目标 token log-prob 逐个相等。0.6B mean16 已通过生成上限 64、全局 batch 8 的单卡两步 Graph 烟测。正式 Graph 队列用相同的 seed 42 从初始权重重跑 0.6B，每组完成后在对应卡组跑 1.7B，两个模型的三种方案都显式启用 Graph。初始 eager 作业只保存模型权重，旧结果作为独立的部分轨迹归档。 [固定尺度前向](../src/Metis/Metis/bitlinear.py#L785) · [Qwen3 Graph 队列入口](../scripts/grpo/run_qwen3_graph_study.sh)
 
 切换后，0.6B 三组均完成了首个正式 optimizer step。`direct`、`fixed`、`fixed_mean_bias16` 的首步耗时从 eager 的 251.5、312.8、340.5 秒降至 Graph 的 133.7、138.0、145.6 秒，提速分别为 1.88、2.27、2.34 倍。每组的首次 reward 和生成 token 统计都与该组 eager 首步一致。1.7B mean16 也用迁移后的校准文件通过单卡两步 Graph 烟测。完整吞吐和 reward 以 20 步汇总为准。
+
+### 两款模型同开 Graph 后的 `direct` 差距
+
+本地 checkpoint 的结构如下。Q/K/V 投影和注意力的工作量取决于 head 数、head 维度和层数，模型总参数量还受 MLP 宽度及词表权重影响。 [Qwen2.5-0.5B-Instruct 配置](https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct/raw/main/config.json) · [Qwen3-0.6B-Base 配置](https://huggingface.co/Qwen/Qwen3-0.6B-Base/raw/main/config.json)
+
+| 结构 | Qwen2.5-0.5B | Qwen3-0.6B |
+| --- | ---: | ---: |
+| 层数 | 24 | 28 |
+| Attention heads / KV heads | 14 / 2 | 16 / 8 |
+| 每个 head 的维度 | 64 | 128 |
+| 每层 Q 投影宽度 | 896 | 2,048 |
+| 每层 K 或 V 投影宽度 | 128 | 1,024 |
+| 每个 token 的逻辑 KV cache 元素，所有层合计 | 6,144 | 57,344 |
+
+Graph 复用 GPU 工作提交，捕获后的注意力和投影 kernel 每次 decode 仍会执行。逻辑 cache 的 9.33 倍指存入 K 和 V 的元素数。带 mask 的 SDPA 路径还可能先把 K/V 展开到 Q heads，因此实际 SDPA 的读写量取决于执行路径。按 Q 投影宽度和层数粗估，相同上下文长度下 Qwen3 的 attention 点积规模约为 2.67 倍。Qwen3 还额外对 Q 和 K 做逐 head RMSNorm。
+
+在同一卡上分别 profile 一个 `direct` optimizer step。沿用正式作业的每卡 microbatch 8、累积 16、每批生成 32 条、最多 1024 token。两个模型的四批都到达 1024，每批 replay 1023 次，记录的 eager decode 步数都是 0。
+
+| 分段耗时 | Qwen2.5-0.5B | Qwen3-0.6B |
+| --- | ---: | ---: |
+| 四批 rollout | 62.19 秒 | 117.42 秒 |
+| Rollout 数据准备和 reward | 1.12 秒 | 1.16 秒 |
+| 训练微批次，除去 rollout 路径 | 7.18 秒 | 10.86 秒 |
+| 分段计时之和 | 70.49 秒 | 129.44 秒 |
+
+整步相差 58.95 秒，其中 rollout 相差 55.23 秒，占约 94%。正式作业是两卡，诊断单卡复现了每卡的本地工作量，省去了两卡通信。 [分段数据](results/native_direct_graph_phase_profile.csv) · [诊断入口](../tools/profile_native_grpo_phases.py)
+
+另用合成 Q/K/V，在 batch 32、cache 长度 1268 的相同 mask、BF16 和 Graph 下测试 Transformers 的带 mask SDPA 路径，计入 K/V 展开。Qwen2.5 的 head 形状用时 0.234 ms/层，Qwen3 用时 0.670 ms/层。乘上各自层数，独立 attention 路径的差值约 13.15 ms/token。按状态固定的 4092 次 decode 粗算约 54 秒，与实际新增的 55 秒 rollout 同量级。这项合成核测量提供了注意力开销的解释，完整模型的逐算子耗时另需在真实 rollout 上抓取。 [attention 形状对照](results/native_graph_sdpa_shape.csv) · [测量脚本](../tools/bench_masked_sdpa_shapes.py)

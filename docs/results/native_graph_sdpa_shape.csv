@@ -1,0 +1,3 @@
+model,batch,cache_length,q_heads,kv_heads,head_dim,layers,sdpa_ms_per_layer,layer_scaled_ms_per_token
+Qwen2.5-0.5B,32,1268,14,2,64,24,0.23390719890594483,5.613772773742676
+Qwen3-0.6B,32,1268,16,8,128,28,0.6699776172637939,18.75937328338623
