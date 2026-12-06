@@ -34,3 +34,11 @@ python tools/summarize_native_fixed_grpo.py RUN_ROOT
 ```
 
 本轮原始权重、环境、训练日志与 token 轨迹位于 `/cfs/users/zhangjunyi/fp4-mean16-2026-12-06.xPGYOz`。`reward-summary.csv` 的 `steps` 和 `complete` 标记当前覆盖范围，`last5_mean` 在完整 20 步后才作为第 16–20 步均值使用。`same-weight-tim-summary.csv` 按模型、配置和权重版本汇总。持出集评测在训练后排队运行，使用 shard 3 的 256 题，每题四条 completion，汇总为 `heldout-summary.csv`。 [持出集评测入口](../tools/eval_native_fixed_grpo.py)
+
+## Qwen3-0.6B 的 rollout 耗时
+
+首轮 Qwen2.5-0.5B 启用了 CUDA Graph，Qwen3-0.6B 使用 eager。两个模型的正式实验每次更新都生成 256 条 completion，拆为四个 rollout batch。`fixed_mean_bias16` 的 Qwen2.5 正式步耗时均值为 85.7 秒，平均完成长度为 747 token。Qwen3 前五步为 345.9 秒、666.5 token。两模型每批的最大生成长度均达到 1024。平均长度低于上限时，批内较长的生成仍会延续 decode 循环。
+
+在同一张卡上，固定 `fixed_mean_bias16`、32 行输入、宽度 245、强制生成 256 token，各执行路径测两次并调换顺序。计时包括 prefill、decode、采样和本次 capture。Qwen3 的 eager dynamic KV、eager static KV 和 CUDA Graph static KV 分别约为 19.90、19.84、5.62 秒。Qwen2.5 的同口径结果约为 16.20、16.16、3.71 秒。Qwen3 单独切到静态 cache 计时近似相同，启用 graph 后 rollout 约快 3.5 倍。两个模型都开 graph 时，本测例的 rollout 耗时比约 1.51。这个单卡固定长度对照衡量 rollout，正式 optimizer step 还包含重算、反向和通信。 [原始计时](results/native_rollout_cuda_graph_bench.csv) · [基准脚本](../tools/bench_native_rollout_cuda_graph.py)
+
+固定尺度实现每次量化前会截幅并附加一行以控制 amax，mean16 额外计算残差并将共享补偿加回输出。在 eager 下，这些算子的 launch 也会随每个 decode token 重复。`fixed_mean_bias16` 的一条 0.6B 冻结轨迹上，eager 和 graph 的 90 个目标 token log-prob 逐个相等。GRPO 入口允许给 Qwen3 显式设置 `GRPO_GENERATION_CUDA_GRAPH=true`，0.6B mean16 已通过生成上限 64、全局 batch 8 的单卡两步烟测。正式 20 步的 Qwen3 数据仍对应 eager，完整 1024 token 训练加速以专门复测为准。 [固定尺度前向](../src/Metis/Metis/bitlinear.py#L785) · [Graph 启动开关](../scripts/grpo/run_native_fixed_study.sh)

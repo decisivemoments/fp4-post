@@ -782,9 +782,9 @@ def main(script_args, training_args, model_args, dataset_args):
 
     if script_args.generation_cuda_graph and (
         not script_args.generation_use_cache or training_args.use_vllm
-        or model.config.model_type != "qwen2" or script_args.metis_enable_forward_svd
+        or model.config.model_type not in {"qwen2", "qwen3"} or script_args.metis_enable_forward_svd
     ):
-        raise ValueError("Rollout CUDA Graph requires Qwen2, the Transformers KV cache, and unsplit weights.")
+        raise ValueError("Rollout CUDA Graph requires Qwen2 or Qwen3, the Transformers KV cache, and unsplit weights.")
 
     original_generate = model.generate
     trace_steps = {int(step) for step in script_args.same_weight_logprob_steps.split(",") if step}

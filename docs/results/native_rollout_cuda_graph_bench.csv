@@ -1,0 +1,13 @@
+model,mode,path,repeat,batch,prompt_width,new_tokens,seconds,tokens_per_second
+Qwen2.5-0.5B-Instruct,fixed_mean_bias16,eager_dynamic,0,32,245,256,16.135110783856362,507.7126590414445
+Qwen2.5-0.5B-Instruct,fixed_mean_bias16,eager_static,0,32,245,256,16.175846959929913,506.4340692819892
+Qwen2.5-0.5B-Instruct,fixed_mean_bias16,graph_static,0,32,245,256,3.714052928145975,2205.6766983364937
+Qwen2.5-0.5B-Instruct,fixed_mean_bias16,graph_static,1,32,245,256,3.7127052559517324,2206.4773353251344
+Qwen2.5-0.5B-Instruct,fixed_mean_bias16,eager_static,1,32,245,256,16.146308960858732,507.3605379321512
+Qwen2.5-0.5B-Instruct,fixed_mean_bias16,eager_dynamic,1,32,245,256,16.263486303854734,503.70503881805166
+Qwen3-0.6B-Base,fixed_mean_bias16,eager_dynamic,0,32,245,256,19.897236755117774,411.7154608361854
+Qwen3-0.6B-Base,fixed_mean_bias16,eager_static,0,32,245,256,19.833904915954918,413.0301135713391
+Qwen3-0.6B-Base,fixed_mean_bias16,graph_static,0,32,245,256,5.640345140825957,1452.3933900258426
+Qwen3-0.6B-Base,fixed_mean_bias16,graph_static,1,32,245,256,5.601085581816733,1462.573617263476
+Qwen3-0.6B-Base,fixed_mean_bias16,eager_static,1,32,245,256,19.835849800147116,412.98961640348995
+Qwen3-0.6B-Base,fixed_mean_bias16,eager_dynamic,1,32,245,256,19.89947076002136,411.66923978993333
