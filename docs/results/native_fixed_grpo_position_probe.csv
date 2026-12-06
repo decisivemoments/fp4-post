@@ -1,0 +1,7 @@
+comparison,tokens,exact,p95,max
+full_explicit_vs_default,256,0,1.04408597946167,2.4584574699401855
+full_explicit_vs_dynamic_decode,256,247,0.0,3.3527612686157227e-07
+full_explicit_vs_graph_decode,256,247,0.0,3.3527612686157227e-07
+dynamic_vs_graph_decode,256,256,0.0,0.0
+online_rollout_vs_graph_decode,256,0,1.1409838199615479,3.2951979637145996
+online_train_vs_full_explicit,256,0,1.0706205368041992,2.246166229248047

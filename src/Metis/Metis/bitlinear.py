@@ -1,5 +1,6 @@
 from .quant import *
-from .native_fp4 import NativeFP4LinearFunction, WgradInputCache, fp4_linear, pack_fp4_operand
+from .native_fp4 import (NativeFP4LinearFunction, WgradInputCache, condition_fp4_input,
+                         fp4_linear, pack_fp4_operand)
 import torch.nn as nn
 import torch.nn.init as init
 # import transformer_engine.pytorch  as te
@@ -553,10 +554,27 @@ class LinearLowbit(torch.nn.Module):
             bound = 1 / math.sqrt(fan_in) if fan_in > 0 else 0
             init.uniform_(self.bias, -bound, bound)
     
-    def forward(self, input, quantized_input=None, native_mean=None, native_shared_input=None):
+    def forward(self, input, quantized_input=None, native_mean=None, native_shared_input=None,
+                native_fixed_amax=None):
         bias_compute = self.bias.to(self.compute_dtype) if self.bias is not None else None
         if self.native_fp4:
             activation = input.to(self.compute_dtype)
+            if native_fixed_amax is not None:
+                with torch.no_grad():
+                    packed, correction = self._get_packed_fp4_weight(
+                        decode=False, fixed_mean=native_mean, fixed=True,
+                    )
+                if not torch.is_grad_enabled():
+                    flat, packed_input, _ = native_shared_input
+                    return fp4_linear(
+                        flat, self.weight, bias_compute, input.shape[:-1], packed_input=packed_input,
+                        packed_weight=packed, fixed_correction=correction,
+                    )
+                return NativeFP4LinearFunction.apply(
+                    activation, self.weight.to(self.compute_dtype), bias_compute, native_mean,
+                    self.native_center_grad, native_shared_input, packed, self.native_bf16_backward,
+                    native_fixed_amax, correction,
+                )
             if not torch.is_grad_enabled() and not self.weight.is_inference():
                 if native_shared_input is None:
                     flat = activation.reshape(-1, self.in_features)
@@ -589,16 +607,23 @@ class LinearLowbit(torch.nn.Module):
             quantized_input,
         )
 
-    def _get_packed_fp4_weight(self, *, decode):
+    def _get_packed_fp4_weight(self, *, decode, fixed_mean=None, fixed=False):
         weight = self.weight
-        cache_key = (weight._version, weight.device, self.compute_dtype, decode)
-        if self._packed_fp4_weight_cache is not None:
+        version = None if weight.is_inference() else weight._version
+        cache_key = (version, weight.device, self.compute_dtype, decode, fixed, id(fixed_mean))
+        if version is not None and self._packed_fp4_weight_cache is not None:
             weight_ref, cached_key, packed_weight = self._packed_fp4_weight_cache
             if weight_ref() is weight and cached_key == cache_key:
                 return packed_weight
 
-        packed_weight = pack_fp4_operand(weight.to(self.compute_dtype), decode=decode)
-        self._packed_fp4_weight_cache = (weakref.ref(weight), cache_key, packed_weight)
+        packed_weight = pack_fp4_operand(weight.to(self.compute_dtype), decode=decode or fixed_mean is not None)
+        if fixed:
+            correction = None if fixed_mean is None else (
+                packed_weight[3][:self.out_features, :self.in_features] @ fixed_mean.float()
+            )
+            packed_weight = (packed_weight[:3], correction)
+        if version is not None:
+            self._packed_fp4_weight_cache = (weakref.ref(weight), cache_key, packed_weight)
         return packed_weight
 
     @torch.no_grad()
@@ -714,6 +739,8 @@ class BitLinear(nn.Module):
         self.activation_group = None
         self._merged_rollout_weight_cache = None
         self.layer_name = ""  # 由 convert_to_metis 赋值
+        self.register_buffer("native_fixed_amax", None, persistent=False)
+        self.register_buffer("native_fixed_mean", None, persistent=False)
 
     def _get_shared_quantized_input(self, x: torch.Tensor) -> torch.Tensor:
         group = getattr(self, "activation_group", None)
@@ -759,13 +786,22 @@ class BitLinear(nn.Module):
         activation = x.detach().to(self.compute_dtype)
         flat = activation.reshape(-1, x.shape[-1])
         mean = None
-        if center:
+        if self.native_fixed_amax is not None:
+            mean = self.native_fixed_mean
+            residual = flat if mean is None else flat - mean
+            conditioned = condition_fp4_input(residual, self.native_fixed_amax)
+            flat = conditioned[:-1]
+            packed = pack_fp4_operand(conditioned)
+        elif center:
             mean_cache = self.mean_cache if group is None else group["mean_cache"]
             mean_key = self.layer_name if group is None else group["name"]
             mean = _activation_mean(activation, mean_cache, mean_key)
             flat = flat - mean
+            packed = pack_fp4_operand(flat)
+        else:
+            packed = pack_fp4_operand(flat)
         wgrad_cache = None if self.warmup_linear.native_bf16_backward else WgradInputCache()
-        shared_input = (flat, pack_fp4_operand(flat), wgrad_cache)
+        shared_input = (flat, packed, wgrad_cache)
         prepared = (shared_input, mean)
         if group is None:
             return prepared
@@ -811,6 +847,10 @@ class BitLinear(nn.Module):
         return super()._apply(fn, recurse=recurse)
     
     def forward(self, x: torch.Tensor) -> torch.Tensor:
+        if self.native_fixed_amax is not None:
+            shared_input, mean = self._get_shared_native_input(x)
+            return self.warmup_linear(x, native_mean=mean, native_shared_input=shared_input,
+                                      native_fixed_amax=self.native_fixed_amax)
         LinearLowbitFunction.mean_cache = self.mean_cache
         if self.is_svd_quant:
             share_activation = (

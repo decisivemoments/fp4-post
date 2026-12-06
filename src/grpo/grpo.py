@@ -23,6 +23,7 @@
 
 import argparse
 from collections import defaultdict
+from hashlib import file_digest
 import importlib
 import os
 import sys
@@ -59,6 +60,7 @@ from Metis.Metis import BitLinear
 from metis_monitor import MetisDiagnosticCallback, RolloutRewardWrapper, DiagnosticsAnalyzer, RolloutLogitsCapture
 from rollout_quality import QualityConfig, QualityAnalyzer
 from rollout_cuda_graph import generate_with_cuda_graph
+from same_weight_logprobs import SameWeightLogprobs
 
 class MetisArgs:
     """Metis 配置参数"""
@@ -218,6 +220,39 @@ def replace_model_with_metis(model, metis_args = None):
     )
     
     return model
+
+
+def set_native_fixed_profile(model, profiles, mode):
+    """Attach offline calibration to each unsplit Native FP4 projection."""
+    use_mean = mode == "fixed_mean_bias16"
+    if mode not in ("fixed", "fixed_mean_bias16"):
+        raise ValueError(f"Unknown fixed NVFP4 mode: {mode}")
+    key = "bias16" if use_mean else None
+    targets = {name: layer for name, layer in model.named_modules() if isinstance(layer, BitLinear)}
+    if not targets or targets.keys() != profiles.keys():
+        raise ValueError("Calibration and model must contain exactly the same Metis projections.")
+    grouped = defaultdict(list)
+    for name, layer in targets.items():
+        if layer.is_svd_quant or not layer.warmup_linear.native_fp4:
+            raise ValueError(f"Fixed NVFP4 calibration requires an unsplit Native projection: {name}")
+        amax = profiles[name]["bounds"][key].to(dtype=layer.compute_dtype)
+        mean = profiles[name]["means"][key].to(dtype=layer.compute_dtype) if use_mean else None
+        if amax.ndim != 0 or not torch.isfinite(amax) or amax <= 0:
+            raise ValueError(f"Invalid calibration amax for {name}")
+        if mean is not None and (mean.shape != (layer.warmup_linear.in_features,)
+                                 or not mean.isfinite().all() or mean.count_nonzero() > 16):
+            raise ValueError(f"Invalid calibration mean16 for {name}")
+        device = layer.warmup_linear.weight.device
+        layer.native_fixed_amax = amax.to(device)
+        layer.native_fixed_mean = None if mean is None else mean.to(device)
+        if layer.activation_group is not None:
+            grouped[layer.activation_group["name"]].append((layer, amax, mean))
+
+    for group in grouped.values():
+        _, amax, mean = group[0]
+        for layer, layer_amax, layer_mean in group[1:]:
+            if not torch.equal(layer_amax, amax) or (use_mean and not torch.equal(layer_mean, mean)):
+                layer.activation_group = None
 
 class _DeepSpeedMetisWeightVersions(TrainerCallback):
     def on_optimizer_step(self, args, state, control, model=None, **kwargs):
@@ -426,6 +461,18 @@ class GRPOScriptArguments(ScriptArguments):
     metis_native_bf16_backward: bool = field(
         default=False,
         metadata={"help": "Use BF16 activation, weight and gradient operands in Direct FP4 backward."},
+    )
+    metis_native_fixed_mode: str = field(
+        default="direct",
+        metadata={"choices": ["direct", "fixed", "fixed_mean_bias16"]},
+    )
+    metis_native_calibration: str | None = field(
+        default=None,
+        metadata={"help": "Replay-inputs .pt containing per-projection calibration profiles."},
+    )
+    same_weight_logprob_steps: str = field(
+        default="",
+        metadata={"help": "Comma-separated optimizer steps at which to record the first rollout of each rank."},
     )
     metis_compile_qdq: bool = field(
         default=False,
@@ -667,6 +714,13 @@ def main(script_args, training_args, model_args, dataset_args):
         raise ValueError("Either `datasets` or `dataset_name` must be provided.")
 
     model = AutoModelForCausalLM.from_pretrained(model_args.model_name_or_path, trust_remote_code=model_args.trust_remote_code, **model_kwargs)
+    fixed_mode = script_args.metis_native_fixed_mode != "direct"
+    if fixed_mode:
+        if not (script_args.use_metis and script_args.metis_native_fp4 and script_args.metis_native_calibration):
+            raise ValueError("Fixed NVFP4 requires Native Metis and a calibration file.")
+        if (script_args.metis_enable_forward_svd or script_args.metis_enable_activation_svd
+                or script_args.metis_enable_backward_svd or training_args.use_vllm):
+            raise ValueError("Fixed NVFP4 uses unsplit weights, shared activation calibration and in-process rollout.")
     if script_args.metis_native_bf16_backward and not (
         script_args.use_metis and script_args.metis_native_fp4
         and not script_args.metis_enable_forward_svd
@@ -711,6 +765,14 @@ def main(script_args, training_args, model_args, dataset_args):
             hadamard_backend=script_args.metis_hadamard_backend,
         )
         model = replace_model_with_metis(model, metis_args)
+        if fixed_mode:
+            calibration = Path(script_args.metis_native_calibration)
+            saved = torch.load(calibration, map_location="cpu", weights_only=True)
+            set_native_fixed_profile(model, saved["profiles"], script_args.metis_native_fixed_mode)
+            with calibration.open("rb") as handle:
+                digest = file_digest(handle, "sha256").hexdigest()
+            print(f"Native FP4 calibration: mode={script_args.metis_native_fixed_mode} "
+                  f"path={calibration} sha256={digest}")
 
     if training_args.gradient_checkpointing and hasattr(model, "config"):
         model.config.use_cache = False
@@ -725,6 +787,12 @@ def main(script_args, training_args, model_args, dataset_args):
         raise ValueError("Rollout CUDA Graph requires Qwen2, the Transformers KV cache, and unsplit weights.")
 
     original_generate = model.generate
+    trace_steps = {int(step) for step in script_args.same_weight_logprob_steps.split(",") if step}
+    trace = None
+    if trace_steps:
+        if training_args.use_vllm:
+            raise ValueError("Same-weight log-prob capture requires in-process Transformers generation.")
+        trace = SameWeightLogprobs(training_args.output_dir, rows=2, rank=training_args.process_index)
 
     def generate_with_cache(*args, **kwargs):
         kwargs.setdefault("use_cache", script_args.generation_use_cache)
@@ -734,9 +802,14 @@ def main(script_args, training_args, model_args, dataset_args):
         if was_gradient_checkpointing:
             model.gradient_checkpointing_disable()
         try:
-            if script_args.generation_cuda_graph:
-                return generate_with_cuda_graph(model, original_generate, *args, **kwargs)
-            return original_generate(*args, **kwargs)
+            def generate(*generate_args, **generate_kwargs):
+                if script_args.generation_cuda_graph:
+                    return generate_with_cuda_graph(model, original_generate, *generate_args, **generate_kwargs)
+                return original_generate(*generate_args, **generate_kwargs)
+
+            if trace is not None and (step := trainer.state.global_step) in trace_steps and step not in trace.seen:
+                return trace.record(model, generate, args, kwargs, step)
+            return generate(*args, **kwargs)
         finally:
             BitLinear.rollout_merge_active = previous_rollout_merge
             if was_gradient_checkpointing:

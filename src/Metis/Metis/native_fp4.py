@@ -104,6 +104,13 @@ def pack_fp4_operand(value, *, stochastic=False, decode=False):
     return _pack(value, stochastic, decode=decode)
 
 
+def condition_fp4_input(residual, amax):
+    """Clamp to a calibrated amax and force that amax via one disposable row."""
+    clipped = torch.minimum(torch.maximum(residual, -amax), amax)
+    anchor = F.pad(amax.reshape(1, 1), (0, residual.shape[1] - 1))
+    return torch.cat((clipped, anchor), dim=0)
+
+
 def fp4_mm(
     left, right, *, left_sr=False, right_sr=False, left_offset=None,
     right_offset=None, packed_left=None, packed_right=None,
@@ -140,8 +147,12 @@ def fp4_mm(
     return result.to(left.dtype)
 
 
-def fp4_linear(flat, weight, bias, output_shape, *, mean=None, packed_input=None, packed_weight=None):
+def fp4_linear(flat, weight, bias, output_shape, *, mean=None, packed_input=None, packed_weight=None,
+               fixed_correction=None):
     output = fp4_mm(flat, weight, left_offset=mean, packed_left=packed_input, packed_right=packed_weight)
+    if fixed_correction is not None:
+        # Match the calibrated replay: round the main projection before adding the correction.
+        output = (output.float() + fixed_correction).to(flat.dtype)
     if bias is not None:
         output = output + bias
     return output.reshape(*output_shape, weight.shape[0])
@@ -175,7 +186,7 @@ class NativeFP4LinearFunction(torch.autograd.Function):
     @staticmethod
     def forward(
         ctx, activation, weight, bias, activation_mean, center_grad, shared_input,
-        packed_weight=None, bf16_backward=False,
+        packed_weight=None, bf16_backward=False, fixed_amax=None, fixed_correction=None,
     ):
         flat = activation.flatten(0, -2) if activation.ndim > 1 else activation.unsqueeze(0)
         packed_input = None
@@ -184,30 +195,42 @@ class NativeFP4LinearFunction(torch.autograd.Function):
             flat, packed_input, ctx.wgrad_input_cache = shared_input
         elif activation_mean is not None:
             flat = flat - activation_mean
-        ctx.save_for_backward(flat, weight, activation_mean)
+        ctx.save_for_backward(flat, weight, activation_mean, activation if fixed_amax is not None else None,
+                              fixed_amax)
         ctx.center_grad = center_grad
         ctx.bf16_backward = bf16_backward
         ctx.input_shape = activation.shape
         ctx.has_bias = bias is not None
         return fp4_linear(
             flat, weight, bias, activation.shape[:-1],
-            mean=activation_mean, packed_input=packed_input, packed_weight=packed_weight,
+            mean=activation_mean if fixed_amax is None else None,
+            packed_input=packed_input, packed_weight=packed_weight, fixed_correction=fixed_correction,
         )
 
     @staticmethod
     def backward(ctx, grad_output):
-        activation, weight, activation_mean = ctx.saved_tensors
+        activation, weight, activation_mean, unclipped, fixed_amax = ctx.saved_tensors
         grad = grad_output.reshape(-1, weight.shape[0])
         grad_input = grad_weight = grad_bias = None
+        if fixed_amax is not None and ctx.needs_input_grad[0]:
+            residual = unclipped.reshape_as(activation)
+            if activation_mean is not None:
+                residual = residual - activation_mean
+            in_range = residual.abs().le(fixed_amax)
+        else:
+            in_range = None
         if ctx.bf16_backward:
             grad = grad.to(torch.bfloat16)
             if ctx.needs_input_grad[0]:
                 grad_input = (grad @ weight.to(torch.bfloat16)).reshape(ctx.input_shape)
             if ctx.needs_input_grad[1]:
-                grad_weight = grad.t() @ activation.to(torch.bfloat16)
+                operand = activation if activation_mean is None else activation + activation_mean
+                grad_weight = grad.t() @ operand.to(torch.bfloat16)
             if ctx.has_bias and ctx.needs_input_grad[2]:
                 grad_bias = grad.sum(dim=0)
-            return (grad_input, grad_weight, grad_bias, None, None, None, None, None)
+            if in_range is not None:
+                grad_input = grad_input * in_range.reshape(ctx.input_shape)
+            return (grad_input, grad_weight, grad_bias) + (None,) * (len(ctx.needs_input_grad) - 3)
 
         if ctx.has_bias and ctx.needs_input_grad[2]:
             grad_bias = grad.sum(dim=0)
@@ -218,6 +241,8 @@ class NativeFP4LinearFunction(torch.autograd.Function):
             grad_input = fp4_mm(
                 grad, weight.t(), left_sr=True, left_offset=grad_mean,
             ).reshape(ctx.input_shape)
+            if in_range is not None:
+                grad_input = grad_input * in_range.reshape(ctx.input_shape)
         if ctx.needs_input_grad[1]:
             activation_transpose = activation.t()
             packed_activation = None
@@ -229,6 +254,6 @@ class NativeFP4LinearFunction(torch.autograd.Function):
                 grad.t(), activation_transpose, left_sr=True, right_sr=True,
                 packed_right=packed_activation,
                 left_offset=grad_mean.t() if grad_mean is not None else None,
-                right_offset=activation_mean.t() if activation_mean is not None else None,
+                right_offset=activation_mean.reshape(-1, 1) if activation_mean is not None else None,
             )
-        return (grad_input, grad_weight, grad_bias, None, None, None, None, None)[:len(ctx.needs_input_grad)]
+        return (grad_input, grad_weight, grad_bias) + (None,) * (len(ctx.needs_input_grad) - 3)
