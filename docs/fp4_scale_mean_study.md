@@ -60,7 +60,7 @@ Native（CSV 中 `native`）使用 TE 打包 NVFP4 并执行原生 FP4 GEMM。QD
 
 ### 从本批 prefill 获取固定尺度
 
-在原有 Qwen2.5-0.5B-Instruct 和 Qwen3-0.6B-Base 的基础上，加入 Qwen3-1.7B-Base、Qwen2.5-Math-1.5B Base 和 Qwen2.5-Math-7B Base。五个模型共用普通 DeepMath、长输入 DeepMath、技术问答三组原始 prompt，每组 16 条。各 checkpoint 用自身 tokenizer 和 BF16 贪心生成固定轨迹，最多 64 个新 token，共有 15,197 个有效 completion token。
+回放覆盖 Qwen2.5-0.5B-Instruct、Qwen3-0.6B-Base、Qwen3-1.7B-Base、Qwen3-4B、Qwen2.5-Math-1.5B Base 和 Qwen2.5-Math-7B Base。六个模型共用三组原始 prompt，每组 16 条。`deepmath` 是从 DeepMath 的 03 分片随机抽取的数学题，`deepmath_long` 是从 04 分片抽样后按 prompt 字符数排序选出的长题，`technical` 是根据仓库里的两份技术文档生成的英文解释问答。各 checkpoint 用自身 tokenizer 和 BF16 贪心生成固定轨迹，最多 64 个新 token，共有 18,269 个有效 completion token。Qwen3-4B 的 48 条回答均达到 64 token 上限。
 
 回放先做该配置自身的 prefill，再走 KV-cache decode，最后用同一份 prefill 统计量做 full-forward。每个线性投影从当前批 prefill 的输入取峰值，固定一级 scale 到该批回放结束。主表从原始 prefill 激活取峰值，补充对照在 prefill 先减 mean 再取峰值。两套固定尺度的二级块尺度都实时计算，超出 prefill 校准范围的残差会截幅。
 
@@ -75,25 +75,25 @@ Native（CSV 中 `native`）使用 TE 打包 NVFP4 并执行原生 FP4 GEMM。QD
 
 `{k}` 取 `all`、`16`、`32`、`64`。数字表示按绝对均值排序选出的通道数，实际减去带符号均值。局部均值使用该次调用传入的所有行，包括 padding，Top-K 通道也在每次调用重新选。共享均值和补偿保持整批固定。取峰值时包含实际进入量化器的 padding 行，与原实验的校准峰值口径一致。
 
-Mismatch P95/P99 来自同一回答 token 的 FP4 full 与 decode log-prob 绝对差。Decode / Full BF16 MAE 分别以相同路径上的 BF16 log-prob 为参照。四项指标都先按该模型、输入和后端的 direct FP4 指标归一化，再取 15 组中位数。比值低于 1 表示读数小于配对 direct。Native 相等 token 数直接汇总原始差异等于 0 的 token，分母是 15,197。
+Mismatch P95/P99 来自同一回答 token 的 FP4 full 与 decode log-prob 绝对差。Decode / Full BF16 MAE 分别以相同路径上的 BF16 log-prob 为参照。四项指标都先按该模型、输入和后端的 direct FP4 指标归一化，再取 18 组中位数。比值低于 1 表示读数小于配对 direct。Native 相等 token 数直接汇总原始差异等于 0 的 token，分母是 18,269。
 
 | CSV `mode` | Native P95 / P99 比值 | Native Decode / Full BF16 MAE 比值 | Native 相等 token 数 | QDQ P95 / P99 比值 | QDQ Decode / Full BF16 MAE 比值 |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| `prefill_fixed` | 0.000 / 0.000 | 0.996 / 0.970 | 15,197 | 0.803 / 0.897 | 1.006 / 1.016 |
-| `prefill_fixed_prefill_mean_all` | 0.000 / 0.000 | 1.119 / 1.068 | 15,197 | 0.756 / 0.826 | 0.984 / 0.959 |
-| `prefill_fixed_prefill_mean_16` | 0.000 / 0.000 | 1.022 / 0.981 | 15,197 | 0.758 / 0.880 | 0.970 / 0.973 |
-| `prefill_fixed_prefill_mean_32` | 0.000 / 0.000 | 0.978 / 0.972 | 15,150 | 0.795 / 0.849 | 0.990 / 0.969 |
-| `prefill_fixed_prefill_mean_64` | 0.000 / 0.000 | 1.020 / 0.985 | 15,135 | 0.774 / 0.904 | 0.955 / 0.981 |
-| `prefill_fixed_local_mean_all` | 1.038 / 1.016 | 0.996 / 1.058 | 59 | 1.127 / 1.220 | 0.936 / 1.000 |
-| `prefill_fixed_local_mean_16` | 0.981 / 1.085 | 0.936 / 0.954 | 59 | 0.999 / 1.100 | 0.947 / 0.958 |
-| `prefill_fixed_local_mean_32` | 0.985 / 1.044 | 0.967 / 1.002 | 75 | 1.036 / 1.116 | 0.939 / 0.963 |
-| `prefill_fixed_local_mean_64` | 0.968 / 0.923 | 0.989 / 0.989 | 76 | 1.068 / 1.065 | 0.954 / 0.958 |
-| `dynamic_local_mean_all` | 1.054 / 1.102 | 0.985 / 1.010 | 48 | 1.267 / 1.301 | 0.976 / 1.033 |
-| `dynamic_local_mean_16` | 1.021 / 0.989 | 0.908 / 0.937 | 75 | 1.012 / 1.026 | 0.927 / 0.959 |
-| `dynamic_local_mean_32` | 0.982 / 0.991 | 0.967 / 0.972 | 66 | 1.083 / 1.108 | 0.939 / 0.961 |
-| `dynamic_local_mean_64` | 1.000 / 1.051 | 0.972 / 0.964 | 90 | 1.097 / 1.117 | 0.914 / 0.922 |
+| `prefill_fixed` | 0.000 / 0.000 | 0.996 / 0.969 | 18,269 | 0.833 / 0.926 | 1.004 / 1.003 |
+| `prefill_fixed_prefill_mean_all` | 0.000 / 0.000 | 1.090 / 1.042 | 18,269 | 0.775 / 0.822 | 0.981 / 0.967 |
+| `prefill_fixed_prefill_mean_16` | 0.000 / 0.000 | 1.025 / 0.991 | 18,269 | 0.777 / 0.882 | 0.959 / 0.981 |
+| `prefill_fixed_prefill_mean_32` | 0.000 / 0.000 | 0.979 / 0.957 | 18,222 | 0.819 / 0.842 | 0.969 / 0.962 |
+| `prefill_fixed_prefill_mean_64` | 0.000 / 0.000 | 1.027 / 0.990 | 18,207 | 0.790 / 0.873 | 0.957 / 0.992 |
+| `prefill_fixed_local_mean_all` | 1.036 / 1.057 | 0.992 / 1.062 | 856 | 1.167 / 1.223 | 0.922 / 1.036 |
+| `prefill_fixed_local_mean_16` | 0.965 / 1.100 | 0.943 / 0.957 | 843 | 0.999 / 1.099 | 0.942 / 0.953 |
+| `prefill_fixed_local_mean_32` | 0.996 / 1.038 | 0.984 / 1.003 | 855 | 1.016 / 1.107 | 0.952 / 0.959 |
+| `prefill_fixed_local_mean_64` | 0.995 / 0.926 | 1.001 / 0.997 | 848 | 1.078 / 1.062 | 0.947 / 0.959 |
+| `dynamic_local_mean_all` | 1.058 / 1.099 | 0.989 / 1.003 | 814 | 1.232 / 1.252 | 0.963 / 1.036 |
+| `dynamic_local_mean_16` | 0.986 / 1.002 | 0.920 / 0.966 | 858 | 1.029 / 1.042 | 0.923 / 0.953 |
+| `dynamic_local_mean_32` | 0.993 / 1.002 | 0.967 / 0.987 | 867 | 1.091 / 1.106 | 0.947 / 0.970 |
+| `dynamic_local_mean_64` | 0.999 / 1.054 | 0.980 / 0.969 | 869 | 1.112 / 1.096 | 0.961 / 0.920 |
 
-Native 只固定尺度、加共享全通道 mean、加共享 Top-16 mean 这三组均在五个模型上逐 token 相等。共享 Top-32 和 Top-64 的 P95/P99 比值中位数也为 0，仍分别有 47 和 62 个 token 的 log-prob 不同，均来自 Qwen2.5-0.5B-Instruct。QDQ 加共享 mean 的四组 P95 比值中位数为 0.756–0.795，仍有残余差异。固定尺度加局部 Top-16 mean 的 Native Decode BF16 MAE 降到 direct 的 0.936，mismatch P95/P99 比值为 0.981 / 1.085。
+Native 只固定尺度、加共享全通道 mean、加共享 Top-16 mean 这三组均在六个模型上逐 token 相等。共享 Top-32 和 Top-64 的 P95/P99 比值中位数也为 0，仍分别有 47 和 62 个 token 的 log-prob 不同，均来自 Qwen2.5-0.5B-Instruct。QDQ 加共享 Top-16 后，配对 mismatch P95/P99 的中位数仍为 direct 的 0.777 / 0.882。固定尺度加局部 Top-16 mean 的 Native Decode BF16 MAE 降到 direct 的 0.943，mismatch P95/P99 比值为 0.965 / 1.100。
 
 #### 用 prefill 残差的峰值定尺度
 
@@ -101,16 +101,16 @@ Native 只固定尺度、加共享全通道 mean、加共享 Top-16 mean 这三�
 
 | CSV `mode` | Native P95 / P99 比值 | Native Decode / Full BF16 MAE 比值 | Native 相等 token 数 | QDQ P95 / P99 比值 | QDQ Decode / Full BF16 MAE 比值 |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| `prefill_residual_fixed_prefill_mean_all` | 0.000 / 0.000 | 1.001 / 0.992 | 15,184 | 0.817 / 0.923 | 0.967 / 1.005 |
-| `prefill_residual_fixed_prefill_mean_16` | 0.000 / 0.000 | 1.045 / 0.996 | 15,197 | 0.765 / 0.840 | 0.964 / 0.963 |
-| `prefill_residual_fixed_prefill_mean_32` | 0.000 / 0.000 | 0.965 / 0.966 | 15,197 | 0.789 / 0.825 | 0.999 / 0.986 |
-| `prefill_residual_fixed_prefill_mean_64` | 0.000 / 0.000 | 1.022 / 0.993 | 15,197 | 0.804 / 0.786 | 0.975 / 0.979 |
-| `prefill_residual_fixed_local_mean_all` | 1.107 / 1.121 | 0.966 / 1.037 | 64 | 1.272 / 1.322 | 0.966 / 1.006 |
-| `prefill_residual_fixed_local_mean_16` | 0.994 / 1.041 | 0.918 / 1.001 | 72 | 0.989 / 1.022 | 0.940 / 0.960 |
-| `prefill_residual_fixed_local_mean_32` | 0.952 / 1.045 | 0.944 / 0.987 | 68 | 1.036 / 1.097 | 0.959 / 0.954 |
-| `prefill_residual_fixed_local_mean_64` | 0.968 / 0.959 | 0.970 / 0.953 | 84 | 1.016 / 1.143 | 0.957 / 0.940 |
+| `prefill_residual_fixed_prefill_mean_all` | 0.000 / 0.000 | 0.985 / 0.988 | 18,256 | 0.827 / 0.905 | 0.956 / 1.012 |
+| `prefill_residual_fixed_prefill_mean_16` | 0.000 / 0.000 | 1.049 / 0.966 | 18,269 | 0.767 / 0.845 | 0.960 / 0.964 |
+| `prefill_residual_fixed_prefill_mean_32` | 0.000 / 0.000 | 1.001 / 0.980 | 18,269 | 0.791 / 0.855 | 0.976 / 0.988 |
+| `prefill_residual_fixed_prefill_mean_64` | 0.000 / 0.000 | 1.021 / 0.978 | 18,269 | 0.835 / 0.797 | 0.976 / 0.987 |
+| `prefill_residual_fixed_local_mean_all` | 1.106 / 1.127 | 0.968 / 1.040 | 828 | 1.248 / 1.210 | 0.960 / 1.028 |
+| `prefill_residual_fixed_local_mean_16` | 1.004 / 1.050 | 0.945 / 0.998 | 855 | 1.037 / 1.026 | 0.946 / 0.948 |
+| `prefill_residual_fixed_local_mean_32` | 0.971 / 1.035 | 0.953 / 0.985 | 856 | 1.062 / 1.056 | 0.949 / 0.960 |
+| `prefill_residual_fixed_local_mean_64` | 0.970 / 0.986 | 0.972 / 0.952 | 865 | 1.059 / 1.119 | 0.972 / 0.958 |
 
-用残差定尺度后，Native 共享 Top-16、Top-32、Top-64 在五个模型上都逐 token 相等。共享全通道 mean 的 13 个差异 token 来自 Qwen2.5-0.5B-Instruct 的技术问答。在逐 token 全部相等的三个残差尺度配置中，共享 Top-32 的五模型 BF16 MAE 比值最低，decode 为 0.965、full 为 0.966，分别有 9/15 和 10/15 个模型与输入组合较 direct 下降。共享 Top-16 的两个比值为 1.045 和 0.996。这个对照固定 checkpoint、prompt 和回答 token，测量同批回放时的差异。
+用残差定尺度后，Native 共享 Top-16、Top-32、Top-64 在六个模型上都逐 token 相等。共享全通道 mean 的 13 个差异 token 来自 Qwen2.5-0.5B-Instruct 的技术问答。加入 Qwen3-4B 后，共享 Top-32 的整体 Decode / Full BF16 MAE 比值从 0.965 / 0.966 变为 1.001 / 0.980，分别有 9/18 和 10/18 个模型与输入组合较 direct 下降。Qwen3-4B 在这个配置下的两个比值为 1.206 / 1.097。
 
 #### 逐模型的 Native 结果
 
@@ -123,8 +123,9 @@ Native 只固定尺度、加共享全通道 mean、加共享 Top-16 mean 这三�
 | Qwen3-1.7B-Base | 3,031 | 3,031 / 3,031 / 3,031 | 0.973 / 0.969 | 0.990 / 0.959 | 0.938 / 0.901 |
 | Qwen2.5-Math-1.5B | 3,056 | 3,056 / 3,056 / 3,056 | 0.996 / 0.963 | 1.047 / 0.953 | 1.156 / 1.043 |
 | Qwen2.5-Math-7B | 2,985 | 2,985 / 2,985 / 2,985 | 0.968 / 1.018 | 1.022 / 1.059 | 1.067 / 1.106 |
+| Qwen3-4B | 3,072 | 3,072 / 3,072 / 3,072 | 0.995 / 0.922 | 1.034 / 1.053 | 1.075 / 0.919 |
 
-残差尺度加共享 Top-16 在 Qwen3-1.7B-Base 上的 Decode / Full BF16 MAE 比值均小于 1，在两个 Math Base 上均大于 1。三者的 full 与 decode 仍逐 token 相等，说明一致性可以跨模型复现，BF16 保真收益随模型变化。
+残差尺度加共享 Top-16 在 Qwen3-1.7B-Base 上的 Decode / Full BF16 MAE 比值均小于 1，在两个 Math Base 上均大于 1。Qwen3-4B 用原始 prefill 尺度加共享 Top-16 时，两项比值为 1.034 / 1.053。改用残差尺度后，两项比值为 1.075 / 0.919。两个配置都在 Qwen3-4B 的 3,072 个 token 上保持 full 与 decode 一致，Native direct 有 774 个相等 token。Qwen3-4B 的 QDQ 在原始 prefill 尺度加共享 Top-16 时，mismatch P95/P99 为同后端 direct 的 0.894 / 0.966。
 
 [逐模型与输入的 log-prob 原始结果](results/fp4_prefill_logprobs.csv) · [全组配对汇总](results/fp4_prefill_logprob_rollup.csv)
 
@@ -177,35 +178,35 @@ Native 只固定尺度、加共享全通道 mean、加共享 Top-16 mean 这三�
 
 ### 本批 prefill 固定尺度的重建误差
 
-冻结 BF16 模型，捕获同一个批次的 prefill 激活和待量化激活。在相同激活上测试尺度与均值，补回均值后比较相对 L2。每个矩阵的误差除以匹配的 direct FP4 误差，再取中位数。每种后端和配方各有 180 个 full 配对矩阵和 720 个 decode 配对矩阵，覆盖五个模型和三组输入。单独的 prefill、误差绝对值和改善观测数见 CSV。
+冻结 BF16 模型，捕获同一个批次的 prefill 激活和待量化激活。在相同激活上测试尺度与均值，补回均值后比较相对 L2。每个矩阵的误差除以匹配的 direct FP4 误差，再取中位数。每种后端和配方各有 216 个 full 配对矩阵和 864 个 decode 配对矩阵，覆盖六个模型和三组输入。单独的 prefill、误差绝对值和改善观测数见 CSV。
 
 | CSV `mode` | Native Full | Native Decode | QDQ Full | QDQ Decode |
 | --- | ---: | ---: | ---: | ---: |
-| `prefill_fixed` | 1.000 | 1.000 | 1.000 | 1.000 |
-| `prefill_fixed_prefill_mean_all` | 0.915 | 0.922 | 0.916 | 0.923 |
-| `prefill_fixed_prefill_mean_16` | 0.952 | 0.951 | 0.954 | 0.953 |
-| `prefill_fixed_prefill_mean_32` | 0.940 | 0.942 | 0.942 | 0.944 |
-| `prefill_fixed_prefill_mean_64` | 0.932 | 0.937 | 0.934 | 0.940 |
-| `prefill_fixed_local_mean_all` | 0.947 | 0.792 | 0.950 | 0.796 |
-| `prefill_fixed_local_mean_16` | 0.957 | 0.908 | 0.958 | 0.913 |
-| `prefill_fixed_local_mean_32` | 0.948 | 0.889 | 0.949 | 0.894 |
-| `prefill_fixed_local_mean_64` | 0.945 | 0.868 | 0.948 | 0.872 |
-| `dynamic_local_mean_all` | 0.946 | 0.793 | 0.948 | 0.795 |
-| `dynamic_local_mean_16` | 0.955 | 0.908 | 0.957 | 0.910 |
-| `dynamic_local_mean_32` | 0.947 | 0.890 | 0.950 | 0.891 |
-| `dynamic_local_mean_64` | 0.945 | 0.868 | 0.947 | 0.872 |
-| `prefill_residual_fixed_prefill_mean_all` | 0.916 | 0.922 | 0.916 | 0.925 |
-| `prefill_residual_fixed_prefill_mean_16` | 0.951 | 0.951 | 0.953 | 0.953 |
-| `prefill_residual_fixed_prefill_mean_32` | 0.940 | 0.942 | 0.942 | 0.945 |
-| `prefill_residual_fixed_prefill_mean_64` | 0.931 | 0.938 | 0.934 | 0.941 |
-| `prefill_residual_fixed_local_mean_all` | 0.951 | 0.792 | 0.951 | 0.796 |
-| `prefill_residual_fixed_local_mean_16` | 0.956 | 0.908 | 0.957 | 0.911 |
-| `prefill_residual_fixed_local_mean_32` | 0.946 | 0.889 | 0.949 | 0.894 |
-| `prefill_residual_fixed_local_mean_64` | 0.945 | 0.868 | 0.946 | 0.873 |
+| `prefill_fixed` | 1.000 | 1.001 | 1.000 | 1.000 |
+| `prefill_fixed_prefill_mean_all` | 0.915 | 0.927 | 0.916 | 0.928 |
+| `prefill_fixed_prefill_mean_16` | 0.952 | 0.955 | 0.954 | 0.955 |
+| `prefill_fixed_prefill_mean_32` | 0.940 | 0.946 | 0.942 | 0.947 |
+| `prefill_fixed_prefill_mean_64` | 0.932 | 0.942 | 0.934 | 0.943 |
+| `prefill_fixed_local_mean_all` | 0.944 | 0.779 | 0.945 | 0.784 |
+| `prefill_fixed_local_mean_16` | 0.957 | 0.904 | 0.958 | 0.907 |
+| `prefill_fixed_local_mean_32` | 0.947 | 0.884 | 0.948 | 0.887 |
+| `prefill_fixed_local_mean_64` | 0.944 | 0.862 | 0.946 | 0.865 |
+| `dynamic_local_mean_all` | 0.943 | 0.778 | 0.943 | 0.782 |
+| `dynamic_local_mean_16` | 0.955 | 0.905 | 0.957 | 0.905 |
+| `dynamic_local_mean_32` | 0.946 | 0.884 | 0.949 | 0.886 |
+| `dynamic_local_mean_64` | 0.944 | 0.861 | 0.946 | 0.864 |
+| `prefill_residual_fixed_prefill_mean_all` | 0.915 | 0.929 | 0.916 | 0.930 |
+| `prefill_residual_fixed_prefill_mean_16` | 0.951 | 0.955 | 0.953 | 0.956 |
+| `prefill_residual_fixed_prefill_mean_32` | 0.940 | 0.946 | 0.942 | 0.948 |
+| `prefill_residual_fixed_prefill_mean_64` | 0.930 | 0.942 | 0.934 | 0.944 |
+| `prefill_residual_fixed_local_mean_all` | 0.944 | 0.779 | 0.944 | 0.783 |
+| `prefill_residual_fixed_local_mean_16` | 0.956 | 0.903 | 0.958 | 0.905 |
+| `prefill_residual_fixed_local_mean_32` | 0.946 | 0.884 | 0.948 | 0.887 |
+| `prefill_residual_fixed_local_mean_64` | 0.944 | 0.861 | 0.945 | 0.864 |
 
-只固定原始 prefill 尺度对局部重建影响很小。Native 再加共享全通道 mean，full 和 decode 的重建误差中位数分别下降约 8.5% 和 7.8%，加共享 Top-16 mean 则分别下降约 4.8% 和 5.0%。全通道局部均值让 decode 重建误差下降约 21%，同时仍有端到端 mismatch。
+只固定原始 prefill 尺度对局部重建影响很小。Native 再加共享全通道 mean，full 和 decode 的重建误差中位数分别下降约 8.5% 和 7.3%，加共享 Top-16 mean 则分别下降约 4.8% 和 4.5%。全通道局部均值让 decode 重建误差下降约 22%，同时仍有端到端 mismatch。
 
-局部相对 L2 测量冻结的 BF16 激活经过一次量化后的误差，整模型 MAE 衡量误差经过所有层后对单个回答 token 的 log-prob 影响。例如 Math-7B 使用原始 prefill 尺度加共享 Top-16 时，decode 激活重建为 direct 的 0.968 倍，整模型 decode BF16 MAE 为 1.022 倍。
+局部相对 L2 测量冻结的 BF16 激活经过一次量化后的误差，整模型 MAE 衡量误差经过所有层后对单个回答 token 的 log-prob 影响。使用原始 prefill 尺度加共享 Top-16 时，Math-7B 的这两项 decode 比值为 0.968 / 1.022，Qwen3-4B 为 0.971 / 1.034。
 
 [逐配置重建误差及比较次数](results/fp4_prefill_reconstruction.csv)
 
@@ -219,4 +220,4 @@ Native 只固定尺度、加共享全通道 mean、加共享 Top-16 mean 这三�
 
 使用 [实验入口](../tools/study_fp4_scale_mean.py) 和 [结果汇总入口](../tools/summarize_fp4_scale_mean.py)。默认运行首轮，加 `--bypass-only` 运行峰值旁路，加 `--shape-control-only` 运行零附加行对照。独立复验使用 `--validation --count 16 --tokens 64`。安装和离线路径沿用[单卡回放说明](fp4_fixed_trajectory_baseline.md)，启用 `METIS_NATIVE_FP4_QUANTIZER=te`。原始轨迹、校准参数、分阶段激活统计和完整日志位于共享输出目录 `outputs/grpo/scale-mean-study-2026-12-05.14RFE5`。
 
-本批 prefill 补测复用原独立复验的 `replay-inputs.pt`。新增模型使用 [轨迹生成脚本](../tools/study_fp4_scale_mean.py) 的 `--trajectories-from` 和 `--tokens 64`，沿用同一批 prompt 的内容及顺序。[回放与重建脚本](../tools/study_nvfp4_prefill_fixed.py) 通过 `--backend` 选择 Native 或 QDQ，用 `--residual-bound-only` 运行残差定尺度分支。原两模型的主实验和残差对照分别位于 `outputs/grpo/nvfp4-prefill-fixed-2026-12-06.nKUt77` 和 `outputs/grpo/nvfp4-prefill-fixed-2026-12-06.nKUt77-residual`。新增三模型的轨迹、主实验与残差对照位于 `outputs/grpo/nvfp4-prefill-fixed-2026-12-07.WrNwnX` 的 `trajectories/`、`main/` 和 `residual/`。[汇总脚本](../tools/summarize_nvfp4_prefill_fixed.py) 以两份旧输出和 `--additional-runs`、`--additional-residual-runs` 指定的新输出生成三张 CSV。
+本批 prefill 补测复用原独立复验的 `replay-inputs.pt`。新增模型使用 [轨迹生成脚本](../tools/study_fp4_scale_mean.py) 的 `--trajectories-from` 和 `--tokens 64`，沿用同一批 prompt 的内容及顺序。[回放与重建脚本](../tools/study_nvfp4_prefill_fixed.py) 通过 `--backend` 选择 Native 或 QDQ，用 `--residual-bound-only` 运行残差定尺度分支。原两模型的主实验和残差对照分别位于 `outputs/grpo/nvfp4-prefill-fixed-2026-12-06.nKUt77` 和 `outputs/grpo/nvfp4-prefill-fixed-2026-12-06.nKUt77-residual`。Qwen3-1.7B-Base 和两个 Math Base 的轨迹、主实验与残差对照位于 `outputs/grpo/nvfp4-prefill-fixed-2026-12-07.WrNwnX`。Qwen3-4B 的输出位于 `outputs/grpo/nvfp4-prefill-fixed-2026-12-07-qwen3-4b.X9fPoR`，同样使用 `trajectories/`、`main/` 和 `residual/` 子目录。[汇总脚本](../tools/summarize_nvfp4_prefill_fixed.py) 以两份旧输出和可重复传入的 `--additional-runs`、`--additional-residual-runs` 指定的新输出生成三张 CSV。

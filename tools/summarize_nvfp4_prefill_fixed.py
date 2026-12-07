@@ -2,6 +2,7 @@
 import argparse
 from collections import defaultdict
 import csv
+from itertools import zip_longest
 import json
 from pathlib import Path
 from statistics import median
@@ -30,8 +31,8 @@ def main():
     args.output.mkdir(parents=True, exist_ok=True)
     logprobs, reconstruction = {}, {}
     sources = [(args.runs, 14), (args.residual_runs, 8)]
-    sources.extend((root, 14) for root in args.additional_runs)
-    sources.extend((root, 8) for root in args.additional_residual_runs)
+    for main_root, residual_root in zip_longest(args.additional_runs, args.additional_residual_runs):
+        sources.extend(((main_root, 14), (residual_root, 8)))
     for root, count in sources:
         if root is None:
             continue
