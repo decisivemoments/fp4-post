@@ -320,7 +320,9 @@ def quantiles(x):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--model", required=True, type=Path)
-    parser.add_argument("--data", type=Path, help="DeepMath shard directory, required unless --trajectories-from is set.")
+    parser.add_argument("--data", type=Path, help="DeepMath shard directory for fresh prompt selection.")
+    parser.add_argument("--prompts-from", type=Path,
+                        help="Reuse archived calibration and held-out prompts with the selected replay mode.")
     parser.add_argument("--output", required=True, type=Path)
     parser.add_argument("--count", default=12, type=int)
     parser.add_argument("--tokens", default=32, type=int)
@@ -335,10 +337,12 @@ def main():
                        help="Generate replay tokens on the exact held-out prompts in a prior replay-inputs file.")
     args = parser.parse_args()
     if args.trajectories_from is None:
-        if args.data is None:
-            parser.error("--data is required unless --trajectories-from is set")
+        if args.data is None and args.prompts_from is None:
+            parser.error("--data is required unless an archived prompt file is supplied")
         if os.environ.get("METIS_NATIVE_FP4_QUANTIZER") != "te":
             parser.error("set METIS_NATIVE_FP4_QUANTIZER=te")
+    elif args.prompts_from is not None:
+        parser.error("--prompts-from and --trajectories-from cannot be combined")
 
     args.output.mkdir(parents=True, exist_ok=True)
     random.seed(42)
@@ -358,7 +362,9 @@ def main():
         return
     source_root = Path(__file__).resolve().parents[1]
     calibration_count = 12 if args.validation else args.count
-    calibration_rows = [
+    prompt_template = (torch.load(args.prompts_from, map_location="cpu", weights_only=True)
+                       if args.prompts_from is not None else None)
+    calibration_rows = prompt_template["calibration"] if prompt_template is not None else [
         dataset_rows(args.data / "train-00000-of-00010.parquet", calibration_count, 42),
         tech_rows(source_root, True, calibration_count),
     ]
@@ -370,7 +376,7 @@ def main():
         print(f"Saved calibration for {len(profiles)} projections to {path}", flush=True)
         return
     math_shard, long_shard = (3, 4) if args.validation else (1, 2)
-    heldout_rows = {
+    heldout_rows = prompt_template["heldout"] if prompt_template is not None else {
         "deepmath": dataset_rows(args.data / f"train-{math_shard:05d}-of-00010.parquet", args.count, 21),
         "deepmath_long": dataset_rows(args.data / f"train-{long_shard:05d}-of-00010.parquet", args.count, 14, 8),
         "technical": tech_rows(source_root, False, args.count, skip=12 if args.validation else 0),

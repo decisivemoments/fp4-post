@@ -19,9 +19,10 @@ def write(path, rows):
         writer.writerows(rows)
 
 
-def cohorts(root):
+def cohorts(root, output):
     baseline = sorted(path for path in root.iterdir()
-                      if path.is_dir() and path.name not in {"bypass", "validation", "shape-control"})
+                      if path.is_dir() and path.name not in {"bypass", "validation", "shape-control"}
+                      and path.resolve() != output)
     for main in baseline:
         yield "pilot", main
         yield "bypass", root / "bypass" / main.name
@@ -35,10 +36,18 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("runs", type=Path)
     parser.add_argument("output", type=Path)
+    parser.add_argument("--additional-runs", type=Path, action="append", default=[],
+                        help="Append a complete run directory in chronological order.")
     args = parser.parse_args()
     args.output.mkdir(parents=True, exist_ok=True)
     logprobs, sources, errors = {}, {}, {}
-    for study, folder in cohorts(args.runs):
+    output = args.output.resolve()
+    all_cohorts = (
+        (root, study, folder)
+        for root in (args.runs, *args.additional_runs)
+        for study, folder in cohorts(root, output)
+    )
+    for root, study, folder in all_cohorts:
         metadata = json.loads((folder / "completed.json").read_text())
         model = folder.name
         expected = 3 * (1 + len(metadata["modes"]) + len(metadata["native_modes"]))
@@ -53,15 +62,19 @@ def main():
                 common = set(row) & set(previous)
                 if not all(row[field] == previous[field] for field in common):
                     raise ValueError(f"Repeated control produced a different result: {key}")
+                if root != args.runs:
+                    for field in ("mismatch_max", "near_exact_fraction"):
+                        if row.get(field):
+                            previous.setdefault(field, row[field])
                 continue
             logprobs[key] = dict(study=joined_study, model=model, **row)
         if study in {"pilot", "validation"}:
             for row in read(folder / "amax-sources.csv"):
                 key = study, model, row["domain"], row["layer"], row["phase"]
-                sources[key] = row
+                sources.setdefault(key, row)
         for row in read(folder / "reconstruction.csv"):
             key = joined_study, model, row["domain"], row["layer"], row["phase"], row["backend"], row["mode"]
-            errors[key] = row
+            errors.setdefault(key, row)
 
     # Early pilot logs predate the additional maximum and per-token equality fields.
     for row in logprobs.values():
