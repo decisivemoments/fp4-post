@@ -2,9 +2,9 @@
 
 ## 实验设计
 
-首轮覆盖六个本地模型。原四个模型为 Qwen2-0.5B-Instruct、Qwen2.5-0.5B-Instruct、Qwen3-0.6B-Base 和 Qwen2.5-Math-1.5B，补测 Qwen3-1.7B-Base 和 Qwen2.5-Math-7B Base。每个模型覆盖三种输入，每种 12 条、最多生成 32 token。常规 DeepMath 来自 shard 1，长 DeepMath 来自 shard 2 中按字符长度筛过的样本，技术问答由本仓库文档片段构造。六个模型共 6,912 个有效 completion token。
+首轮覆盖七个本地模型。原四个模型为 Qwen2-0.5B-Instruct、Qwen2.5-0.5B-Instruct、Qwen3-0.6B-Base 和 Qwen2.5-Math-1.5B，补测 Qwen3-1.7B-Base、Qwen2.5-Math-7B Base 和 Qwen3-4B。每个模型覆盖三种输入，每种 12 条、最多生成 32 token。常规 DeepMath 来自 shard 1，长 DeepMath 来自 shard 2 中按字符长度筛过的样本，技术问答由本仓库文档片段构造。七个模型共 8,064 个有效 completion token。
 
-独立复验覆盖 Qwen2.5-0.5B-Instruct、Qwen3-0.6B-Base、Qwen3-1.7B-Base 和 Qwen2.5-Math-7B Base。每个模型每种输入 16 条，生成上限 64。复验换用 DeepMath shards 3 和 4，并使用不重叠的技术片段，共 12,141 个有效 completion token。校准始终使用 shard 0 的 12 条 DeepMath 和另一组 12 条技术片段。补测复用存档的原始题面、顺序和校准样本，逐项核对了首轮、复验、旁路和零附加行的校准向量及上限相同。旁路、零附加行与首轮的回答 token 和有效掩码也完全相同。
+独立复验覆盖 Qwen2.5-0.5B-Instruct、Qwen3-0.6B-Base、Qwen3-1.7B-Base、Qwen2.5-Math-7B Base 和 Qwen3-4B。每个模型每种输入 16 条，生成上限 64。复验换用 DeepMath shards 3 和 4，并使用不重叠的技术片段，共 15,213 个有效 completion token。校准始终使用 shard 0 的 12 条 DeepMath 和另一组 12 条技术片段。补测复用存档的原始题面、顺序和校准样本，逐项核对了首轮、复验、旁路和零附加行的校准向量及上限相同。旁路、零附加行与首轮的回答 token 和有效掩码也完全相同。Qwen3-4B 的独立复验与下文从本批 prefill 定尺度的回放使用同一批回答 token。
 
 Qwen3-0.6B 的首轮和旁路复跑重现了原轨迹及全部已有指标，用于补齐原 CSV 中 63 行的 `mismatch_max` 和 `near_exact_fraction`。独立复验沿用原结果。
 
@@ -43,26 +43,26 @@ Qwen3-0.6B 的首轮和旁路复跑重现了原轨迹及全部已有指标，用
 
 两份逐组 log-prob CSV 都在原始 MAE 后附上 `decode_bf16_mae_ratio_to_direct` 和 `full_bf16_mae_ratio_to_direct`。分母为同一实验阶段、模型、输入组及后端的 direct FP4 路径对应的 MAE。比值小于 1 表示量化路径更接近 BF16。纯 BF16 参考行的分母为 0，比值留空。
 
-下表汇总独立复验的四个模型与三类输入，共 12 组。先在每组内算出原始指标，再除以同模型、同输入、同后端的 `direct` 指标，最后取配对比值的中位数。`direct` 使用动态张量级 scale 并直接量化激活，因此作为分母对应 1.000。显示为 0.000 的格子按表格精度舍入，逐 token 是否完全相等由原始差异最大值确认。
+下表汇总独立复验的五个模型与三类输入，共 15 组。先在每组内算出原始指标，再除以同模型、同输入、同后端的 `direct` 指标，最后取配对比值的中位数。`direct` 使用动态张量级 scale 并直接量化激活，因此作为分母对应 1.000。显示为 0.000 的格子按表格精度舍入，逐 token 是否完全相等由原始差异最大值确认。
 
 Native（CSV 中 `native`）使用 TE 打包 NVFP4 并执行原生 FP4 GEMM。QDQ（CSV 中 `qdq`）模拟量化与反量化，再用 BF16 计算主矩阵乘。各行的 `mode` 对应上方术语表。带 `fixed_` 的配置固定张量级 scale，仍逐块计算块尺度。
 
 | 后端与配置 | CSV `mode` | Mismatch P95 比值 | Mismatch P99 比值 | Decode BF16 MAE 比值 | Full BF16 MAE 比值 |
 | --- | --- | ---: | ---: | ---: | ---: |
-| Native 固定尺度 | `fixed` | 0.000 | 0.000 | 0.992 | 0.996 |
-| Native 全通道共享 mean | `mean_all` | 0.908 | 0.908 | 0.989 | 0.981 |
-| Native 最大绝对均值 16 通道 | `mean_bias16` | 0.963 | 0.927 | 0.978 | 0.967 |
-| Native 固定尺度＋最大绝对均值 16 通道 | `fixed_mean_bias16` | 0.000 | 0.000 | 0.955 | 0.955 |
-| Native 固定尺度＋峰值 16 通道高精度旁路 | `fixed_peak_bypass16` | 0.513 | 0.584 | 0.892 | 0.887 |
-| QDQ 固定尺度 | `fixed` | 0.821 | 0.839 | 1.000 | 1.011 |
-| QDQ 全通道共享 mean | `mean_all` | 0.942 | 0.926 | 0.957 | 0.965 |
-| QDQ 最大绝对均值 16 通道 | `mean_bias16` | 0.925 | 0.972 | 0.949 | 0.931 |
-| QDQ 固定尺度＋最大绝对均值 16 通道 | `fixed_mean_bias16` | 0.778 | 0.805 | 0.942 | 0.945 |
-| QDQ 固定尺度＋峰值 16 通道高精度旁路 | `fixed_peak_bypass16` | 0.722 | 0.722 | 0.874 | 0.875 |
+| Native 固定尺度 | `fixed` | 0.000 | 0.000 | 1.012 | 0.984 |
+| Native 全通道共享 mean | `mean_all` | 0.918 | 0.917 | 0.994 | 0.994 |
+| Native 最大绝对均值 16 通道 | `mean_bias16` | 0.980 | 0.984 | 0.986 | 0.974 |
+| Native 固定尺度＋最大绝对均值 16 通道 | `fixed_mean_bias16` | 0.000 | 0.000 | 0.962 | 0.957 |
+| Native 固定尺度＋峰值 16 通道高精度旁路 | `fixed_peak_bypass16` | 0.524 | 0.616 | 0.909 | 0.892 |
+| QDQ 固定尺度 | `fixed` | 0.830 | 0.909 | 1.006 | 1.004 |
+| QDQ 全通道共享 mean | `mean_all` | 0.983 | 0.961 | 0.968 | 1.003 |
+| QDQ 最大绝对均值 16 通道 | `mean_bias16` | 0.976 | 0.972 | 0.962 | 0.942 |
+| QDQ 固定尺度＋最大绝对均值 16 通道 | `fixed_mean_bias16` | 0.785 | 0.828 | 0.952 | 0.949 |
+| QDQ 固定尺度＋峰值 16 通道高精度旁路 | `fixed_peak_bypass16` | 0.727 | 0.755 | 0.871 | 0.875 |
 
-Native 独立复验中，固定尺度和固定尺度加 mean16 的逐 token 差异最大值均为 **0**，各覆盖四个模型的全部 12,141 个有效 token。首轮六个模型的 18 组中，两种配置的 P95 与 P99 均下降。两种配置各有 9/18 组的 P99 为 0。首轮的 Qwen3-1.7B 和 Math-7B 仍出现非零最大差异。四个模型的 12 组零附加行对照中，QDQ 和 Native 的 P95、P99 及 BF16 MAE 均与普通 direct 一致。QDQ 独立复验中，固定尺度加 mean16 的配对 P95/P99 仍为 direct 的 0.778 / 0.805。
+Native 独立复验中，固定尺度和固定尺度加 mean16 的逐 token 差异最大值均为 **0**，各覆盖五个模型的全部 15,213 个有效 token。首轮七个模型的 21 组中，两种配置的 P95 与 P99 均下降，各有 9/21 组的 P99 为 0。五个模型的 15 组零附加行对照中，QDQ 和 Native 的 P95、P99 及 BF16 MAE 均与普通 direct 一致。QDQ 独立复验中，固定尺度加 mean16 的配对 P95/P99 为 direct 的 0.785 / 0.828。
 
-**截幅率**（`clip_fraction`）是固定尺度回放中，量化前绝对值超过校准上限的激活残差元素占比。ppm 表示每百万个元素中的个数。独立复验中，两个后端合计的最大截幅率分别为固定尺度 1.9 ppm、固定尺度加 mean16 2.3 ppm、固定尺度加峰值旁路 31.8 ppm。旁路保留 16 个激活通道的原始值，用反量化后的同一 FP4 权重在 FP32 补回，因而比将这些通道的均值补回更贵。首轮中，**在每次调用内重新估计全通道 mean** 的 QDQ P95 比值为 1.107，18 组中有 4 组改善。
+**截幅率**（`clip_fraction`）是固定尺度回放中，量化前绝对值超过校准上限的激活残差元素占比。ppm 表示每百万个元素中的个数。独立复验中，两个后端合计的最大截幅率分别为固定尺度 1.9 ppm、固定尺度加 mean16 2.3 ppm、固定尺度加峰值旁路 31.8 ppm。旁路保留 16 个激活通道的原始值，用反量化后的同一 FP4 权重在 FP32 补回，因而比将这些通道的均值补回更贵。首轮中，**在每次调用内重新估计全通道 mean** 的 QDQ P95 比值为 1.115，21 组中有 4 组改善。
 
 ### 独立校准的逐模型复验
 
@@ -82,8 +82,13 @@ Native 独立复验中，固定尺度和固定尺度加 mean16 的逐 token 差�
 | Qwen2.5-Math-7B | `fixed` | 0 | 1.020 / 1.053 | 0.796 / 0.708 | 0.924 / 0.933 |
 | Qwen2.5-Math-7B | `fixed_mean_bias16` | 0 | 0.958 / 1.011 | 0.773 / 0.671 | 0.952 / 0.922 |
 | Qwen2.5-Math-7B | `fixed_peak_bypass16` | 1.3861 | 0.986 / 1.025 | 0.743 / 0.631 | 0.860 / 0.837 |
+| Qwen3-4B | `fixed` | 0 | 1.012 / 0.958 | 0.996 / 1.002 | 1.006 / 0.932 |
+| Qwen3-4B | `fixed_mean_bias16` | 0 | 1.071 / 1.034 | 1.042 / 1.060 | 0.996 / 1.005 |
+| Qwen3-4B | `fixed_peak_bypass16` | 5.003 | 0.968 / 0.930 | 0.942 / 0.881 | 0.800 / 0.905 |
 
 Qwen3-0.6B、Qwen3-1.7B 和 Math-7B 在首轮使用 Native 固定尺度时，最大差异分别为 0.901、0.758 和 0.183。加共享 mean16 后分别为 0.882、0.135 和 0.383。三个模型在独立复验的这两种配置下均逐 token 相等。在独立复验中，相比只固定尺度，加入 mean16 后 Qwen3-0.6B 的 full BF16 MAE 和 Math-7B 的两项 BF16 MAE 均下降，Qwen3-1.7B 的两项比值均上升。
+
+Qwen3-4B 的首轮 Native 最大差异为 1.552（固定尺度）和 1.302（固定尺度加 mean16），独立复验中两组均为 0。独立复验加入 mean16 后，Decode / Full BF16 MAE 分别为 direct 的 1.071 / 1.034。固定尺度加峰值旁路的两项比值为 0.968 / 0.930，最大 mismatch 为 5.003。
 
 ### 从本批 prefill 获取固定尺度
 
@@ -180,11 +185,11 @@ Native 只固定尺度、加共享全通道 mean、加共享 Top-16 mean 这三�
 
 ## 谁决定了全局尺度
 
-在首轮每个模型的首、中、末层，各选 q、o、gate、down 四个线性层输入，用同一个 BF16 checkpoint 捕获。每组记录 full、prefill 和四个 decode 位置的激活峰值及其通道和 token 来源。六个模型共得到 216 个 full 矩阵。
+在首轮每个模型的首、中、末层，各选 q、o、gate、down 四个线性层输入，用同一个 BF16 checkpoint 捕获。每组记录 full、prefill 和四个 decode 位置的激活峰值及其通道和 token 来源。七个模型共得到 252 个 full 矩阵。
 
-- full 的 amax 除以四个 decode 位置 amax 的中位数，再在 216 组取中位数，结果为 **1.87×**。full 对 prefill 的比值中位数为 **1.00×**。四种线性层输入中，down_proj 的 full 对 decode 比值中位数最大，为 **2.24×**。
-- full 的峰值出现在非 padding prompt 上 **187/216**，出现在 padding 上 **7/216**，其余 **22/216** 出现在 completion。64 个峰值对应特殊 token。prompt 占矩阵的大部分行，此统计描述峰值位置，token 类型的富集还需按出现频率归一化。
-- 峰值通道落在校准集 **top16 峰值通道**中的有 **188/216**，落在 **top16 绝对均值通道**中的有 **117/216**。移除当下最大通道使全局 amax 中位数下降 **14.7%**，减共享均值使它中位数下降 **3.2%**。当下峰值通道的校准绝对均值为该峰值的 **5.1%**（中位数）。
+- full 的 amax 除以四个 decode 位置 amax 的中位数，再在 252 组取中位数，结果为 **1.91×**。full 对 prefill 的比值中位数为 **1.00×**。四种线性层输入中，down_proj 的 full 对 decode 比值中位数最大，为 **2.26×**。
+- full 的峰值出现在非 padding prompt 上 **218/252**，出现在 padding 上 **7/252**，其余 **27/252** 出现在 completion。88 个峰值对应特殊 token。prompt 占矩阵的大部分行，此统计描述峰值位置，token 类型的富集还需按出现频率归一化。
+- 峰值通道落在校准集 **top16 峰值通道**中的有 **223/252**，落在 **top16 绝对均值通道**中的有 **141/252**。移除当下最大通道使全局 amax 中位数下降 **16.2%**，减共享均值使它中位数下降 **3.0%**。当下峰值通道的校准绝对均值为该峰值的 **3.9%**（中位数）。
 - 一个反复出现的实例是 Qwen3-0.6B 第 27 层 gate_proj 输入的通道 1。三种输入都由 `<|im_start|>` 打出 **640** 的峰值，校准均值只有 **7.5**。在技术输入中，full/prefill 的峰值约是所采样 decode 位置典型值的 **9.98×**。这个通道的均值会调整日常分量，尖峰仍会决定全局 scale。
 
 ## Mean 对量化本身的作用
@@ -193,11 +198,11 @@ Native 只固定尺度、加共享全通道 mean、加共享 Top-16 mean 这三�
 
 | 比较 | 首轮 full（降幅、改善组数） | 独立复验 full（降幅、改善组数） |
 | --- | --- | --- |
-| 全通道共享 mean | 8.4%，200/216 | 8.5%，134/144 |
-| 最大绝对均值 16 通道 | 5.0%，211/216 | 5.1%，143/144 |
-| 最大峰值 16 通道减 mean | 2.6%，196/216 | 未复验 |
-| 固定尺度 | 0.0%，75/216 | 0.0%，42/144 |
-| 固定尺度＋峰值 16 通道旁路 | 10.2%，202/216 | 12.1%，130/144 |
+| 全通道共享 mean | 8.5%，233/252 | 8.6%，167/180 |
+| 最大绝对均值 16 通道 | 5.0%，245/252 | 5.0%，177/180 |
+| 最大峰值 16 通道减 mean | 2.5%，223/252 | 未复验 |
+| 固定尺度 | 0.0%，85/252 | 0.0%，52/180 |
+| 固定尺度＋峰值 16 通道旁路 | 9.5%，237/252 | 10.6%，163/180 |
 
 从一个激活通道减去它在校准集上的均值，可减少该通道以零为原点的平均平方能量；重建时将同一均值补回，近似误差来自残差量化。若只允许选固定数量的通道，按绝对均值排序可最大化校准集上被移除的均值能量。量化网格由块极值与尺度舍入共同决定，因此减少均值能量能改善许多块的重建，同时仍可能留有尖峰和端到端误差。
 
@@ -245,6 +250,6 @@ Native 只固定尺度、加共享全通道 mean、加共享 Top-16 mean 这三�
 
 [逐组 log-prob](results/fp4_scale_mean_logprobs.csv) · [跨组统计](results/fp4_scale_mean_logprob_rollup.csv) · [固定激活重建](results/fp4_scale_mean_reconstruction.csv) · [amax 来源](results/fp4_scale_mean_amax_sources.csv)
 
-使用 [实验入口](../tools/study_fp4_scale_mean.py) 和 [结果汇总入口](../tools/summarize_fp4_scale_mean.py)。默认运行首轮，加 `--bypass-only` 运行峰值旁路，加 `--shape-control-only` 运行零附加行对照。独立复验使用 `--validation --count 16 --tokens 64`。用 `--prompts-from` 指向相应阶段存档的 `replay-inputs.pt`，复用其中的校准题和回放题。安装和离线路径沿用[单卡回放说明](fp4_fixed_trajectory_baseline.md)，启用 `METIS_NATIVE_FP4_QUANTIZER=te`。初始输出位于 `outputs/grpo/scale-mean-study-2026-12-05.14RFE5`，Qwen3-1.7B 和 Math-7B 的补测位于 `outputs/grpo/scale-mean-study-2026-12-07-extension.BqjyNd`。汇总时以初始输出为主目录，用 `--additional-runs` 传入补测目录。
+使用 [实验入口](../tools/study_fp4_scale_mean.py) 和 [结果汇总入口](../tools/summarize_fp4_scale_mean.py)。默认运行首轮，加 `--bypass-only` 运行峰值旁路，加 `--shape-control-only` 运行零附加行对照。独立复验使用 `--validation --count 16 --tokens 64`。用 `--prompts-from` 指向相应阶段存档的 `replay-inputs.pt`，复用其中的校准题和回放题。安装和离线路径沿用[单卡回放说明](fp4_fixed_trajectory_baseline.md)，启用 `METIS_NATIVE_FP4_QUANTIZER=te`。初始输出位于 `outputs/grpo/scale-mean-study-2026-12-05.14RFE5`，Qwen3-1.7B 和 Math-7B 的补测位于 `outputs/grpo/scale-mean-study-2026-12-07-extension.BqjyNd`，Qwen3-4B 位于 `outputs/grpo/scale-mean-study-2026-12-07-qwen3-4b.tPRabd`。汇总时以初始输出为主目录，依次用 `--additional-runs` 传入补测目录。
 
 本批 prefill 补测复用原独立复验的 `replay-inputs.pt`。新增模型使用 [轨迹生成脚本](../tools/study_fp4_scale_mean.py) 的 `--trajectories-from` 和 `--tokens 64`，沿用同一批 prompt 的内容及顺序。[回放与重建脚本](../tools/study_nvfp4_prefill_fixed.py) 通过 `--backend` 选择 Native 或 QDQ，用 `--residual-bound-only` 运行残差定尺度分支。原两模型的主实验和残差对照分别位于 `outputs/grpo/nvfp4-prefill-fixed-2026-12-06.nKUt77` 和 `outputs/grpo/nvfp4-prefill-fixed-2026-12-06.nKUt77-residual`。Qwen3-1.7B-Base 和两个 Math Base 的轨迹、主实验与残差对照位于 `outputs/grpo/nvfp4-prefill-fixed-2026-12-07.WrNwnX`。Qwen3-4B 的输出位于 `outputs/grpo/nvfp4-prefill-fixed-2026-12-07-qwen3-4b.X9fPoR`，同样使用 `trajectories/`、`main/` 和 `residual/` 子目录。[汇总脚本](../tools/summarize_nvfp4_prefill_fixed.py) 以两份旧输出和可重复传入的 `--additional-runs`、`--additional-residual-runs` 指定的新输出生成三张 CSV。
