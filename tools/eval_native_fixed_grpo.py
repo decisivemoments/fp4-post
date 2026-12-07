@@ -77,8 +77,8 @@ def main():
         dynamic = args.mode == "dynamic_peak_bypass16"
         reduction = "fp32_gemm" if dynamic else "rowwise_fused" if args.fused_rowwise else "rowwise_fp32"
         state = {"mode": reduction, "phase": None}
-        # Build the same Metis modules first so all four modes start sampling
-        # from the same CUDA RNG state after module initialization.
+        # Match Metis initialization on the other FP4 paths so each mode
+        # uses the same starting CUDA RNG state.
         projections = {name: layer.warmup_linear for name, layer in model.named_modules()
                        if isinstance(layer, BitLinear)}
         if projections.keys() != saved["profiles"].keys():
