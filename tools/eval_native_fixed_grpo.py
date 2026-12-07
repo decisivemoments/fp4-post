@@ -1,6 +1,7 @@
 """Evaluate a reproducible held-out DeepMath panel before or after GRPO."""
 
 import argparse
+from hashlib import sha256
 import json
 import random
 from pathlib import Path
@@ -11,7 +12,7 @@ import torch
 from safetensors.torch import load_file
 from transformers import AutoModelForCausalLM, AutoTokenizer, GenerationConfig
 
-from grpo import MetisArgs, custom_accuracy_reward, replace_model_with_metis, set_native_fixed_profile
+from grpo import BitLinear, MetisArgs, custom_accuracy_reward, replace_model_with_metis, set_native_fixed_profile
 from rollout_cuda_graph import generate_with_cuda_graph
 from same_weight_logprobs import SameWeightLogprobs
 
@@ -50,7 +51,7 @@ def main():
         tokenizer.pad_token = tokenizer.eos_token
     model = AutoModelForCausalLM.from_pretrained(args.model, dtype=torch.bfloat16,
                                                 local_files_only=True).cuda().eval()
-    if args.mode not in ("bf16", "fixed_peak_bypass16"):
+    if args.mode != "bf16":
         model = replace_model_with_metis(model, MetisArgs(native_fp4=True, enable_forward_svd=False,
                                                          enable_activation_svd=False, enable_backward_svd=False)).eval()
     if args.checkpoint is not None:
@@ -59,15 +60,18 @@ def main():
         saved = torch.load(args.calibration, map_location="cpu", weights_only=True)
         set_native_fixed_profile(model, saved["profiles"], args.mode)
     if args.mode == "fixed_peak_bypass16":
-        from probe_native_peak_bypass import BypassProjection, layers
+        from probe_native_peak_bypass import BypassProjection
 
         saved = torch.load(args.calibration, map_location="cuda", weights_only=True)
         state = {"mode": "rowwise_fp32", "phase": None}
-        projections = layers(model)
+        # Build the same Metis modules first so all four modes start sampling
+        # from the same CUDA RNG state after module initialization.
+        projections = {name: layer.warmup_linear for name, layer in model.named_modules()
+                       if isinstance(layer, BitLinear)}
         if projections.keys() != saved["profiles"].keys():
             raise ValueError("Calibration and model must contain the same projections.")
         for name, layer in projections.items():
-            model.set_submodule(name, BypassProjection(layer, saved["profiles"][name], name, state))
+            model.set_submodule(name, BypassProjection(layer, saved["profiles"][name], name, state).eval())
     config = GenerationConfig(
         pad_token_id=tokenizer.pad_token_id, eos_token_id=tokenizer.eos_token_id,
         max_new_tokens=args.max_new_tokens, do_sample=True, temperature=1.0, top_p=1.0, top_k=0,
@@ -79,6 +83,8 @@ def main():
     trace = SameWeightLogprobs(args.output.parent, args.batch * args.generations, rank=0) if args.capture_tim else None
     if trace is not None and (trace.path.exists() or timing_path.exists() or args.output.exists()):
         raise FileExistsError("Use a fresh output directory for a timed TIM evaluation.")
+    if trace is not None:
+        print(f"Sampling CUDA RNG sha256={sha256(bytes(torch.cuda.get_rng_state())).hexdigest()}", flush=True)
 
     def generate(**kwargs):
         if args.cuda_graph:

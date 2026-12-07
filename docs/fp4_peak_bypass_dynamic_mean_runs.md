@@ -10,7 +10,7 @@ Qwen2.5-0.5B-Instruct 和 Qwen2.5-Math-1.5B Base 分别比较 Native `direct`、
 
 实际采样 token 的 raw log-prob 与同权重 full-forward 逐 token 配对。TIM 同时报告默认位置编号与显式按 mask 对齐的结果。计时包含 CUDA Graph capture、采样和 rollout log-prob 记录，分开统计生成时长与有效 token 吞吐。Full 重算和答案评分在计时结束后执行。
 
-运行使用 [step 0 启动脚本](../scripts/grpo/run_peak_bypass_step0.sh)、[评测入口](../tools/eval_native_fixed_grpo.py) 和 [汇总脚本](../tools/summarize_peak_bypass_step0.py)。两条 tmux 会话为 `fp4-step0-0p5` 与 `fp4-step0-math15`，分别使用 GPU 6、7。
+运行使用 [step 0 启动脚本](../scripts/grpo/run_peak_bypass_step0.sh)、[评测入口](../tools/eval_native_fixed_grpo.py) 和 [汇总脚本](../tools/summarize_peak_bypass_step0.py)。两模型分别使用 GPU 6、7。初始 0.5B 旁路跳过 Metis 参数初始化，改变了 CUDA 采样随机状态。四组统一模型包装的初始化后，通过 tmux `fp4-step0-0p5-paired` 在同卡复跑旁路。初始旁路原始结果保存在 `outputs/grpo/native-fp4-bypass-dynamic-2026-12-07.ozP7Tb/superseded-step0/qwen2.5-0p5/`。Math-1.5B 的正式旁路直接使用统一后的初始化路径。
 
 原始输出位于 `outputs/grpo/native-fp4-bypass-dynamic-2026-12-07.ozP7Tb/step0/<模型>/<模式>/`，包含 `step-0.jsonl`、`same-weight-logprobs-rank0.jsonl`、`step-0.batches.jsonl`、`run.log` 和 `run.exit`。输出根目录的 `step0-summary.csv` 汇总准确率、有效组比例、耗时和两种 TIM。精简结果保存到 `docs/results/native_peak_bypass_step0.csv`。
 
