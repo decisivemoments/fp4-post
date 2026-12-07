@@ -53,6 +53,12 @@
 
 ## 4. 记录指标与结论口径
 
+### 固定顺序峰值旁路与 advantage 选通道
+
+先在 Qwen2.5-0.5B-Instruct 和 Qwen2.5-Math-1.5B 的 step 0 比较 `direct`、`fixed`、`fixed_mean_bias16` 和逐行按固定顺序累加的 `fixed_peak_bypass16`。共享题目、采样、CUDA Graph 和计时口径。按同权重的实际采样 token 报告 TIM，同时报告显式对齐 position IDs 后的 TIM、准确率、有效奖励组比例和 rollout 耗时。
+
+后续用独立校准题上的 BF16 多回答轨迹和任务 reward 计算组内 GRPO advantage。各候选共用同一套固定尺度、固定顺序补偿和 16 通道预算，在峰值和方差给出的少量候选中，分别按未加权和按绝对 advantage 加权的配对 log-prob 误差选通道。通道集合离线固定，训练和 rollout 共用。和同预算的峰值、方差选法比较持出准确率、有效组比例、同权重 TIM 和吞吐，检验 advantage 加权的独立收益。先用 step 0 判断旁路是否改善真实 rollout，再决定是否进入 20 步 GRPO。 [运行记录](fp4_peak_bypass_dynamic_mean_runs.md)
+
 | 指标 | 记录方式 |
 | --- | --- |
 | 同轨迹数值 TIM | 对同一 token 前缀、mask、position IDs 与权重版本，计算 $\Delta_t=\log p_\mathrm{train}-\log p_\mathrm{rollout}$。raw log-prob 用相同的 log-softmax 口径，报告 $\lvert\Delta_t\rvert$ 的 P50/P95/P99、最大值、精确相等计数，以及尾部 token 在序列和位置上的集中度。 |

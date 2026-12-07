@@ -111,6 +111,30 @@ def condition_fp4_input(residual, amax):
     return torch.cat((clipped, anchor), dim=0)
 
 
+def sparse_channel_mean(flat, width):
+    mean = flat.float().mean(0).to(flat.dtype)
+    channels = mean.abs().topk(width).indices
+    return torch.zeros_like(mean).scatter_(0, channels, mean[channels])
+
+
+def decode_fp4_columns(operand, channels, rows):
+    """Decode only the selected input columns of a packed NVFP4 weight."""
+    packed, scales, global_scale = operand[:3]
+    codes = packed.view(torch.uint8)[:rows].index_select(1, channels // 2)
+    codes = (codes >> (4 * (channels % 2))).bitwise_and(15)
+    magnitude = codes.bitwise_and(7).float()
+    magnitude = torch.where(magnitude < 4, magnitude * 0.5,
+                            torch.where(magnitude < 6, magnitude - 2, 2 * (magnitude - 4)))
+    signed = torch.where(codes < 8, magnitude, -magnitude)
+    row = torch.arange(rows, device=channels.device).unsqueeze(1)
+    block = channels // 16
+    # Invert the cuBLASLt scale swizzle for just these row and block indices.
+    scale_index = ((((row // 128) * (packed.shape[1] // 32) + block // 4) * 32 + row % 32)
+                    * 4 + (row // 32) % 4) * 4 + block % 4
+    selected_scales = scales.view(torch.uint8)[scale_index].view(torch.float8_e4m3fn).float()
+    return (signed * selected_scales) * global_scale
+
+
 def fp4_mm(
     left, right, *, left_sr=False, right_sr=False, left_offset=None,
     right_offset=None, packed_left=None, packed_right=None,
@@ -203,7 +227,7 @@ class NativeFP4LinearFunction(torch.autograd.Function):
         ctx.has_bias = bias is not None
         return fp4_linear(
             flat, weight, bias, activation.shape[:-1],
-            mean=activation_mean if fixed_amax is None else None,
+            mean=activation_mean if fixed_amax is None and fixed_correction is None else None,
             packed_input=packed_input, packed_weight=packed_weight, fixed_correction=fixed_correction,
         )
 

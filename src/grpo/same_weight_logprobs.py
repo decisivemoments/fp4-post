@@ -31,7 +31,7 @@ class SameWeightLogprobs:
         self.seen = set()
 
     @torch.no_grad()
-    def record(self, model, generate, args, kwargs, step):
+    def record(self, model, generate, args, kwargs, step, *, sample_keys=None):
         self.seen.add(step)
         prompt = kwargs["input_ids"][:self.rows]
         prompt_mask = kwargs["attention_mask"][:self.rows]
@@ -89,5 +89,7 @@ class SameWeightLogprobs:
                            completion_ids=ids[valid_row].tolist(), rollout_raw=raw_row[valid_row].tolist(),
                            rollout_behavior=behavior_row[valid_row].tolist(), train_raw=full_row[valid_row].tolist(),
                            position_aligned_raw=aligned_row[valid_row].tolist())
+                if sample_keys is not None:
+                    row.update(sample_keys[i])
                 handle.write(json.dumps(row, allow_nan=False) + "\n")
         return result

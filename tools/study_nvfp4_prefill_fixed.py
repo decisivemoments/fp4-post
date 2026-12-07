@@ -26,11 +26,9 @@ for width in ("all", 16, 32, 64):
 
 
 def channel_mean(x, width):
-    mean = x.float().mean(0).to(x.dtype)
     if width == "all":
-        return mean
-    selected = mean.abs().topk(width).indices
-    return torch.zeros_like(mean).scatter_(0, selected, mean[selected])
+        return x.float().mean(0).to(x.dtype)
+    return native_fp4.sparse_channel_mean(x, width)
 
 
 class PrefillProjection(torch.nn.Module):

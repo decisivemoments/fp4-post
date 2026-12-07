@@ -20,7 +20,7 @@ def jsonl_rows(path):
 def summarize(root):
     rewards, mismatch = [], []
     for model in sorted(root.glob("qwen*")):
-        for mode in ("direct", "fixed", "fixed_mean_bias16"):
+        for mode in ("direct", "fixed", "fixed_mean_bias16", "dynamic_local_mean_16"):
             log = root / f"{model.name}-{mode}.log"
             if not log.is_file():
                 continue

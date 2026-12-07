@@ -12,7 +12,7 @@ calibration=$4
 output=$5
 
 case "$mode" in
-    direct) calibration_args=() ;;
+    direct|dynamic_local_mean_16) calibration_args=() ;;
     fixed|fixed_mean_bias16) calibration_args=(--metis_native_calibration "$calibration") ;;
     *) printf 'Unknown Native FP4 mode: %s\n' "$mode" >&2; exit 2 ;;
 esac

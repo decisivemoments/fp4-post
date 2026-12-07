@@ -464,7 +464,7 @@ class GRPOScriptArguments(ScriptArguments):
     )
     metis_native_fixed_mode: str = field(
         default="direct",
-        metadata={"choices": ["direct", "fixed", "fixed_mean_bias16"]},
+        metadata={"choices": ["direct", "fixed", "fixed_mean_bias16", "dynamic_local_mean_16"]},
     )
     metis_native_calibration: str | None = field(
         default=None,
@@ -714,13 +714,16 @@ def main(script_args, training_args, model_args, dataset_args):
         raise ValueError("Either `datasets` or `dataset_name` must be provided.")
 
     model = AutoModelForCausalLM.from_pretrained(model_args.model_name_or_path, trust_remote_code=model_args.trust_remote_code, **model_kwargs)
-    fixed_mode = script_args.metis_native_fixed_mode != "direct"
-    if fixed_mode:
-        if not (script_args.use_metis and script_args.metis_native_fp4 and script_args.metis_native_calibration):
-            raise ValueError("Fixed NVFP4 requires Native Metis and a calibration file.")
+    native_mode = script_args.metis_native_fixed_mode
+    fixed_mode = native_mode in ("fixed", "fixed_mean_bias16")
+    if native_mode != "direct":
+        if not (script_args.use_metis and script_args.metis_native_fp4):
+            raise ValueError("This NVFP4 mode requires Native Metis.")
+        if fixed_mode and not script_args.metis_native_calibration:
+            raise ValueError("Fixed NVFP4 requires a calibration file.")
         if (script_args.metis_enable_forward_svd or script_args.metis_enable_activation_svd
                 or script_args.metis_enable_backward_svd or training_args.use_vllm):
-            raise ValueError("Fixed NVFP4 uses unsplit weights, shared activation calibration and in-process rollout.")
+            raise ValueError("This NVFP4 mode requires unsplit weights and in-process rollout.")
     if script_args.metis_native_bf16_backward and not (
         script_args.use_metis and script_args.metis_native_fp4
         and not script_args.metis_enable_forward_svd
@@ -765,6 +768,10 @@ def main(script_args, training_args, model_args, dataset_args):
             hadamard_backend=script_args.metis_hadamard_backend,
         )
         model = replace_model_with_metis(model, metis_args)
+        if native_mode == "dynamic_local_mean_16":
+            for layer in model.modules():
+                if isinstance(layer, BitLinear):
+                    layer.native_local_mean16 = True
         if fixed_mode:
             calibration = Path(script_args.metis_native_calibration)
             saved = torch.load(calibration, map_location="cpu", weights_only=True)
