@@ -10,6 +10,13 @@ from pathlib import Path
 from statistics import mean, quantiles
 
 
+def jsonl_rows(path):
+    with path.open(encoding="utf-8", newline="\n") as handle:
+        for line in handle:
+            if line.endswith("\n"):
+                yield json.loads(line)
+
+
 def summarize(root):
     rewards, mismatch = [], []
     for model in sorted(root.glob("qwen*")):
@@ -32,10 +39,7 @@ def summarize(root):
 
             tokens, aligned_tokens = defaultdict(list), defaultdict(list)
             for file in (model / mode).glob("same-weight-logprobs-rank*.jsonl"):
-                for line in file.read_text().splitlines(keepends=True):
-                    if not line.endswith("\n"):
-                        continue
-                    row = json.loads(line)
+                for row in jsonl_rows(file):
                     tokens[row["optimizer_step"]].extend(
                         abs(a - b) for a, b in zip(row["rollout_raw"], row["train_raw"], strict=True)
                     )
@@ -64,10 +68,7 @@ def summarize_heldout(root):
     for file in sorted((root / "heldout").glob("*/*/step-*.jsonl")):
         groups = defaultdict(list)
         lengths, terminated = [], []
-        for line in file.read_text().splitlines(keepends=True):
-            if not line.endswith("\n"):
-                continue
-            row = json.loads(line)
+        for row in jsonl_rows(file):
             groups[row["prompt_id"]].append(float(row["reward"] or 0))
             lengths.append(row["length"])
             terminated.append(row["terminated"])

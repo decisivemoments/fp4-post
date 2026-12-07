@@ -82,3 +82,18 @@ Graph 复用 GPU 工作提交，捕获后的注意力和投影 kernel 每次 dec
 现有 Qwen3 剩余训练和持出评测预计约 2–3 小时。释放卡后，1.5B 三组用六张卡并行，预计约 45–65 分钟。7B 先在两张卡验证完整 effective batch 256、生成上限 1024 的一次 mean16 optimizer update。通过后，三组并行预计约 1.5–2.5 小时。若出现显存不足，改用四卡验证并串行跑三组，预留约 3–4 小时。两种排法都保留现有计划的 20 步和全局 batch，四卡重跑单独归档。11 小时用于估算排期。
 
 Math 的状态和原始产物位于 `outputs/grpo/qwen2.5-math-native-graph-2026-12-06/`。`queue-state.log` 记录调度状态，`diagnostics/` 保存校准日志、性能试跑和 7B 训练烟测。更新计时开关时，旧 Bash 在读取原地重写的脚本尾部时退出。0.6B mean16 的 20 步及 checkpoint 已完整保存，随后接回了 1.7B。另两条旧队列在 1.7B 完成后如出现相同退出问题，会由恢复进程接续持出评测。
+
+### 完成情况
+
+Math 队列于北京时间 2026-12-07 03:47 完成，从提交到结束约 5 小时 44 分钟。1.5B 三组各用两卡并行，7B 的两卡烟测显存不足，随后用四卡串行完成三组。两模型六份 `checkpoint-20` 均已校验，7B 的分片索引和四个权重文件齐全。下表为单 seed 的训练 reward。
+
+| 模型 | 配置 | 最高单步 reward | 第 16–20 步均值 |
+| --- | --- | ---: | ---: |
+| Qwen2.5-Math-1.5B | `direct` | 0.1563 | 0.1148 |
+| Qwen2.5-Math-1.5B | `fixed` | 0.1484 | 0.1133 |
+| Qwen2.5-Math-1.5B | `fixed_mean_bias16` | 0.1289 | 0.0773 |
+| Qwen2.5-Math-7B | `direct` | 0.2656 | 0.2203 |
+| Qwen2.5-Math-7B | `fixed` | 0.2070 | 0.1578 |
+| Qwen2.5-Math-7B | `fixed_mean_bias16` | 0.1719 | 0.1328 |
+
+Qwen2.5-0.5B-Instruct、Qwen3-0.6B-Base 和 Qwen3-1.7B-Base 也各有三个完整的 20 步 checkpoint。前期的 Bash 退出码 127 保留在原日志，训练完成以最后的 checkpoint 状态、权重和训练历史核验。三模型的持出评测全部完成，共 18 份，每份 256 题、每题四条。在重建汇总时，修复了 Unicode 行分隔符被误识别为 JSONL 换行的问题，逐份验证了 1024 条记录和每题四个唯一的采样编号。Math 夜间队列的预算覆盖 20 步训练。 [五模型训练汇总](results/native_graph_grpo_20step_reward.csv) · [持出评测汇总](results/native_graph_grpo_heldout.csv)
