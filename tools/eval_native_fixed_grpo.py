@@ -17,13 +17,22 @@ from rollout_cuda_graph import generate_with_cuda_graph
 from same_weight_logprobs import SameWeightLogprobs
 
 
+BYPASS_MODES = {
+    "fixed_peak_bypass16": "peak",
+    "fixed_variance_bypass16": "variance",
+    "fixed_error_bypass16": "error",
+    "fixed_advantage_bypass16": "advantage",
+    "dynamic_peak_bypass16": "peak",
+}
+
+
 @torch.no_grad()
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--model", type=Path, required=True)
     parser.add_argument("--checkpoint", type=Path)
     parser.add_argument("--calibration", type=Path)
-    parser.add_argument("--mode", choices=("bf16", "direct", "fixed", "fixed_mean_bias16", "fixed_peak_bypass16"),
+    parser.add_argument("--mode", choices=("bf16", "direct", "fixed", "fixed_mean_bias16", *BYPASS_MODES),
                         required=True)
     parser.add_argument("--shard", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
@@ -33,14 +42,16 @@ def main():
     parser.add_argument("--max-new-tokens", type=int, default=1024)
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--cuda-graph", action="store_true")
+    parser.add_argument("--fused-rowwise", action="store_true",
+                        help="Fuse the ordered FP32 correction of the fixed-scale bypass modes.")
     parser.add_argument("--capture-tim", action="store_true",
                         help="Record same-weight TIM and generation timing in the output directory.")
     args = parser.parse_args()
-    if args.mode.startswith("fixed") and args.calibration is None:
-        parser.error("--calibration is required for fixed-scale modes")
-    if args.mode == "fixed_peak_bypass16":
+    if (args.mode.startswith("fixed") or args.mode in BYPASS_MODES) and args.calibration is None:
+        parser.error("--calibration is required for fixed-scale and bypass modes")
+    if args.mode in BYPASS_MODES:
         if args.checkpoint is not None:
-            parser.error("fixed_peak_bypass16 evaluates the initial model with a fixed reduction order")
+            parser.error("Bypass modes evaluate the initial model at step zero")
         torch.backends.cuda.matmul.allow_tf32 = False
     torch.manual_seed(args.seed)
 
@@ -59,19 +70,33 @@ def main():
     if args.mode in ("fixed", "fixed_mean_bias16"):
         saved = torch.load(args.calibration, map_location="cpu", weights_only=True)
         set_native_fixed_profile(model, saved["profiles"], args.mode)
-    if args.mode == "fixed_peak_bypass16":
+    if args.mode in BYPASS_MODES:
         from probe_native_peak_bypass import BypassProjection
 
         saved = torch.load(args.calibration, map_location="cuda", weights_only=True)
-        state = {"mode": "rowwise_fp32", "phase": None}
+        dynamic = args.mode == "dynamic_peak_bypass16"
+        reduction = "fp32_gemm" if dynamic else "rowwise_fused" if args.fused_rowwise else "rowwise_fp32"
+        state = {"mode": reduction, "phase": None}
         # Build the same Metis modules first so all four modes start sampling
         # from the same CUDA RNG state after module initialization.
         projections = {name: layer.warmup_linear for name, layer in model.named_modules()
                        if isinstance(layer, BitLinear)}
         if projections.keys() != saved["profiles"].keys():
             raise ValueError("Calibration and model must contain the same projections.")
+        warmed = set()
         for name, layer in projections.items():
-            model.set_submodule(name, BypassProjection(layer, saved["profiles"][name], name, state).eval())
+            profile = saved["profiles"][name]
+            key = BYPASS_MODES[args.mode]
+            if key != "peak":
+                profile = dict(profile, peak_channels=profile["channel_sets"][key])
+            projection = BypassProjection(layer, profile, name, state, dynamic_scale=dynamic).eval()
+            model.set_submodule(name, projection)
+            if reduction == "rowwise_fused" and layer.out_features not in warmed:
+                from native_bypass_kernels import rowwise_correction
+
+                weight = projection.correction_weight
+                rowwise_correction(weight.new_zeros((1, weight.shape[1])), weight)
+                warmed.add(layer.out_features)
     config = GenerationConfig(
         pad_token_id=tokenizer.pad_token_id, eos_token_id=tokenizer.eos_token_id,
         max_new_tokens=args.max_new_tokens, do_sample=True, temperature=1.0, top_p=1.0, top_k=0,

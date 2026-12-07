@@ -24,12 +24,12 @@ def correction(values, weight, rowwise):
 
 
 class BypassProjection(torch.nn.Module):
-    def __init__(self, layer, profile, name, state):
+    def __init__(self, layer, profile, name, state, *, dynamic_scale=False):
         super().__init__()
         self.weight = layer.weight
         self.bias = layer.bias
         self.channels = profile["peak_channels"]
-        self.bound = profile["bounds"]["bypass16"]
+        self.bound = None if dynamic_scale else profile["bounds"]["bypass16"]
         self.name = name
         self.state = state
         packed = native_fp4.pack_fp4_operand(layer.weight, decode=True)
@@ -43,6 +43,11 @@ class BypassProjection(torch.nn.Module):
         base = native_fp4.fp4_mm(quantized, self.weight, packed_right=self.packed)[:n]
         if mode == "mask_only":
             compensator = base.new_zeros((1,)).expand_as(base).float()
+        elif mode == "rowwise_fused":
+            from native_bypass_kernels import rowwise_correction
+
+            selected = flat.index_select(-1, self.channels).float()
+            compensator = rowwise_correction(selected, self.correction_weight)
         else:
             selected = flat.index_select(-1, self.channels).float()
             compensator = correction(selected, self.correction_weight, mode == "rowwise_fp32")

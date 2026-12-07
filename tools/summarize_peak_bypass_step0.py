@@ -58,7 +58,8 @@ def main():
     results = []
     for model in sorted(args.root.glob("qwen*")):
         prompt_keys = None
-        for mode in ("direct", "fixed", "fixed_mean_bias16", "fixed_peak_bypass16"):
+        for mode in ("direct", "fixed", "fixed_mean_bias16", "fixed_peak_bypass16", "fixed_variance_bypass16",
+                     "fixed_error_bypass16", "fixed_advantage_bypass16", "dynamic_peak_bypass16"):
             folder = model / mode
             status = folder / "run.exit"
             if not status.is_file() or status.read_text().strip() != "0":
