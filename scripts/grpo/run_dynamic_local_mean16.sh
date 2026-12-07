@@ -13,7 +13,11 @@ IFS=, read -ra devices <<< "${CUDA_VISIBLE_DEVICES:?Select four GPUs}"
 (( ${#devices[@]} == 4 )) || { printf 'Select four GPUs for the queue.\n' >&2; exit 2; }
 model_root=${MODEL_ROOT:-/cfs/users/zhangjunyi/fp4-post-models}
 dataset=${DYNAMIC_TRAIN_DATASET:-outputs/grpo/native-fixed-mean16-2026-12-06/initial/train}
-mode=dynamic_local_mean_16
+mode=${NATIVE_GRPO_MODE:-dynamic_local_mean_16}
+case "$mode" in
+    direct|dynamic_local_mean_16) ;;
+    *) printf 'Unsupported four-GPU study mode: %s\n' "$mode" >&2; exit 2 ;;
+esac
 export GRPO_GENERATION_CUDA_GRAPH=true GRPO_SEED=42 GRPO_GLOBAL_BATCH_SIZE=256
 export GRPO_NUM_GENERATIONS="${GRPO_NUM_GENERATIONS:-8}"
 export GRPO_MAX_STEPS="${GRPO_MAX_STEPS:-20}" GRPO_MAX_COMPLETION_LENGTH="${GRPO_MAX_COMPLETION_LENGTH:-1024}"
@@ -28,7 +32,7 @@ note() {
 run_one() {
     local root=$1 tag=$2 model=$3 micro=$4 status=0
     mkdir -p "$root/$tag"
-    note "$tag starts on GPUs $CUDA_VISIBLE_DEVICES (microbatch $micro)"
+    note "$tag ($mode) starts on GPUs $CUDA_VISIBLE_DEVICES (microbatch $micro)"
     GRPO_BATCH_SIZE="$micro" GRPO_STEPS_PER_GENERATION="$((32 / micro))" \
         bash scripts/grpo/run_native_fixed_study.sh "$model" "$dataset" "$mode" - "$root/$tag/$mode" \
         2>&1 | tee "$root/$tag-$mode.log" || status=$?

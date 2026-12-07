@@ -1,6 +1,6 @@
 # 固定顺序峰值旁路的 step 0 与动态均值短跑
 
-2026-12-07 · [专项实验计划](fp4_fixed_mean_bias16_experiment_plan.md)
+2026-12-07 · [专项实验计划](fp4_fixed_mean_bias16_experiment_plan.md) · [下次接续](#下次接续)
 
 ## 固定顺序峰值旁路的 step 0
 
@@ -35,9 +35,30 @@ Qwen2.5-0.5B-Instruct 和 Qwen2.5-Math-1.5B Base 分别比较 Native `direct`、
 
 `dynamic_local_mean_16` 在每次线性调用中用全部输入行计算通道均值，选绝对值最大的 16 个通道，用带符号的均值中心化。一级尺度由当次残差动态计算，随后补回同一份 FP4 权重反量化后的均值投影。前向按已打包 FP4 权重稀疏解码选中的列，避免为补偿常驻整块 FP32 权重。反向复用 Native STE 和均值补偿，gradient mean 和 W-SVD 均关闭。
 
-使用 [四卡队列脚本](../scripts/grpo/run_dynamic_local_mean16.sh) 和 [Native GRPO 启动入口](../scripts/grpo/run_native_fixed_study.sh)，tmux 会话为 `fp4-dynamic-mean16-g8`，使用 GPU 1–4。八条版输出位于 `outputs/grpo/native-fp4-bypass-dynamic-2026-12-07.ozP7Tb/dynamic-local-mean16-g8/`，各模型目录保存权重和逐 token TIM，根目录保存 `queue-state.log`、逐模型日志与退出码，以及 `reward-summary.csv` 和 `same-weight-tim-summary.csv`。OOM 时用 microbatch 1 重试到独立的 `retry-microbatch1/`，保持全局 batch 与每 rank rollout 大小。
+使用 [四卡队列脚本](../scripts/grpo/run_dynamic_local_mean16.sh) 和 [Native GRPO 启动入口](../scripts/grpo/run_native_fixed_study.sh)，tmux 会话为 `fp4-dynamic-mean16-g8`，使用 GPU 1–4。八条版输出位于本轮根目录的 `dynamic-local-mean16-g8/`。
 
-两组实验都使用 [现有离线环境与 TE/cuDNN 路径](fp4_fixed_trajectory_baseline.md#复现与共享盘产物)。在该环境下，复跑时从仓库根目录执行以下脚本，并为新运行指定新的输出目录。
+## 同口径 G8 Direct
+
+2026-12-07 21:51（北京时间）启动 `fp4-direct-g8`，使用 GPU 0、5、6、7。六个模型的顺序、初始权重、训练集、种子、microbatch、生成上限、CUDA Graph、优化器以及 FP4 反向均和动态均值队列对应。选项 `NATIVE_GRPO_MODE=direct` 切换到 Native FP4 的普通动态量化前向。已核对首个 Qwen3-4B 两边落盘的训练、数据、模型和脚本参数，实验选项的差异是 `metis_native_fixed_mode`。21:54 核查时 Direct 已完成首个 optimizer step，四张卡均已记录 TIM。
+
+两个队列都使用 `outputs/grpo/native-fp4-bypass-dynamic-2026-12-07.ozP7Tb/`。Direct 在 `direct-g8/`，包含 `<模型>/direct/` 中的权重、参数和逐 token TIM。动态均值与 Direct 各自保存 `queue-state.log`、`<模型>-<模式>.log`、`<模型>-<模式>.exit`、`reward-summary.csv` 和 `same-weight-tim-summary.csv`。汇总在每个模型退出后刷新，运行中的 step 以逐模型日志为准。遇到 OOM 自动以 microbatch 1 重试到独立的 `retry-microbatch1/`，保留初次记录，分析时核对实际成功的参数。TIM 在 optimizer step 0、4、9、19 的第一次生成中每卡采两条，报告原始及位置对齐的结果。
+
+### 四卡 G8 的 batch 账目
+
+- `GRPO_NUM_GENERATIONS` 是每道题的 completion 数。底层启动脚本裸跑默认 4，两个 G8 队列显式设 8。TRL 跨 rank 收集奖励，再按同一道题的 8 条 completion 计算组内 advantage。每个组的奖励全相同时，组内 advantage 为零。
+- `GRPO_BATCH_SIZE` 是单卡一次训练 microstep 的 completion 数。设卡数为 $R$，单卡 microbatch 为 $m$，指定的全局 optimizer batch 为 $B$，则 `gradient_accumulation_steps = B / (R × m)`。底层脚本算出该值并传给 Trainer。DeepSpeed ZeRO-2 的 `auto` 读取实际 Trainer 参数。有时日志会提示 Accelerate 初始值 1 与 DeepSpeed 不同，随后采用 DeepSpeed 的值。Qwen3-4B 两组实际配置均为 32。
+- `GRPO_STEPS_PER_GENERATION` 是一批 rollout 拆成的训练 microstep 数，记为 $S$。生成时单卡采 $m × S$ 条、全局采 $R × m × S$ 条。底层脚本要求 $B$ 是 $R × m$ 的整数倍，同时全局 rollout 能分成完整的 prompt 组。当前四卡队列设 $S=32/m$，每次 rollout 全局 128 条，即 16 题 × 8 条。由于 `num_iterations=1` 且梯度累计步数为 $2S$，每个 optimizer step 消耗两批新 rollout，共 256 条、32 个题组。
+
+| 模型 | 单卡 microbatch | 梯度累计 | 每批 rollout 拆分的 microstep 数 | 全局 rollout / optimizer batch |
+| --- | ---: | ---: | ---: | ---: |
+| Qwen3-4B、Qwen2.5-Math-7B | 2 | 32 | 16 | 128 / 256 |
+| Qwen2.5-Math-1.5B、Qwen3-1.7B | 4 | 16 | 8 | 128 / 256 |
+| Qwen3-0.6B、Qwen2.5-0.5B | 8 | 8 | 4 | 128 / 256 |
+| OOM 重试 | 1 | 64 | 32 | 128 / 256 |
+
+独立调用底层脚本换 8、4、2 张卡时，固定 $B$ 会自动调整梯度累计。若还要固定每次生成的全局 completion 数，需同时设 $S=\text{全局 rollout batch}/(R × m)$。例如 $m=8$、全局 rollout 为 128 时，8、4、2 张卡应分别设 `GRPO_STEPS_PER_GENERATION=2/4/8`。GPU 拆分和有效生成长度仍可能改变实际轨迹与耗时，速度结论记录实测卡号和 token 数。
+
+各实验使用 [现有离线环境与 TE/cuDNN 路径](fp4_fixed_trajectory_baseline.md#复现与共享盘产物)。在该环境下，从仓库根目录复跑并给新运行指定新输出目录。
 
 ```bash
 export PATH="$PWD/.conda-fp4/bin:$PATH"
@@ -45,5 +66,13 @@ run_root=outputs/grpo/native-fp4-bypass-dynamic-rerun
 CUDA_VISIBLE_DEVICES=6 bash scripts/grpo/run_peak_bypass_step0.sh qwen2.5-0p5 "$run_root/step0"
 CUDA_VISIBLE_DEVICES=7 bash scripts/grpo/run_peak_bypass_step0.sh qwen2.5-math-1p5 "$run_root/step0"
 CUDA_VISIBLE_DEVICES=1,2,3,4 GRPO_NUM_GENERATIONS=8 bash scripts/grpo/run_dynamic_local_mean16.sh "$run_root/dynamic-local-mean16-g8"
+CUDA_VISIBLE_DEVICES=0,5,6,7 GRPO_NUM_GENERATIONS=8 NATIVE_GRPO_MODE=direct \
+    bash scripts/grpo/run_dynamic_local_mean16.sh "$run_root/direct-g8"
 python tools/summarize_peak_bypass_step0.py "$run_root/step0"
 ```
+
+## 下次接续
+
+1. **先汇总 G8 同口径短跑。** 在上述根目录查看 `direct-g8/` 与 `dynamic-local-mean16-g8/` 的退出码和两份 CSV。只在两组各有 20 步及最终 checkpoint 时比较末五步 reward、最高单步、有效组、对齐 TIM 和耗时，逐模型标记重试及输出截断异常。各模型 `training_arguments.json` 应核对 `num_generations=8`、`generation_batch_size=128` 和 `gradient_accumulation_steps`。旧 G4 的训练结果和本页前半的冻结 step 0 数值单列。
+2. **先检验梯度排序，再决定跑哪一组 GRPO。** [六模型选通道实验](fp4_advantage_bypass_step0.md) 已完成，有全量配置和 [rollout CSV](results/native_advantage_bypass_step0.csv)、[校准 CSV](results/native_advantage_bypass_calibration.csv)。下一张表锁定候选集合、16 通道预算、尺度、补偿内核和校准题，只换方差、纯残差 L1/L2、残差乘梯度。优先保留 Qwen2.5-0.5B、Math-1.5B 和出现反例的 Qwen3-0.6B，再用多采样种子和扩大后的持出题验证。Qwen3-4B 的旧结果全部达到 1024 token 上限，在新对照里单独核查生成终止。只有梯度排序相对纯误差仍有持出收益，才优先跑它的 20 步 GRPO。现有带融合内核的旁路走冻结评测入口，进入训练前须接好训练侧前向和反向。
+3. **补持出 step 0/20 和论文可引用结果。** 两条 G8 队列产出训练 reward、checkpoint 和在线 TIM。后续用同一批隔离题比较更新前后的持出 accuracy 和有效组，连同长度、吞吐、截断率落表。单独分片的大模型 checkpoint 要先在评测入口 smoke 读出，目前该入口直接加载 `model.safetensors`。论文表述区分动态均值的训练收益、冻结旁路的通道排序收益，以及相同位置编号下的 TIM。主线见 [硕士论文总计划](masters_thesis_plan.md#42-证据链与验收)。
