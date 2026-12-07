@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
+trap 'exit 130' INT
+trap 'exit 143' TERM
 
 if (( $# != 1 )); then
     printf 'Usage: %s OUTPUT_ROOT\n' "$0" >&2
@@ -12,7 +14,8 @@ IFS=, read -ra devices <<< "${CUDA_VISIBLE_DEVICES:?Select four GPUs}"
 model_root=${MODEL_ROOT:-/cfs/users/zhangjunyi/fp4-post-models}
 dataset=${DYNAMIC_TRAIN_DATASET:-outputs/grpo/native-fixed-mean16-2026-12-06/initial/train}
 mode=dynamic_local_mean_16
-export GRPO_GENERATION_CUDA_GRAPH=true GRPO_SEED=42 GRPO_NUM_GENERATIONS=4 GRPO_GLOBAL_BATCH_SIZE=256
+export GRPO_GENERATION_CUDA_GRAPH=true GRPO_SEED=42 GRPO_GLOBAL_BATCH_SIZE=256
+export GRPO_NUM_GENERATIONS="${GRPO_NUM_GENERATIONS:-8}"
 export GRPO_MAX_STEPS="${GRPO_MAX_STEPS:-20}" GRPO_MAX_COMPLETION_LENGTH="${GRPO_MAX_COMPLETION_LENGTH:-1024}"
 mkdir -p "$out"
 exec 9>"$out/queue.lock"
@@ -32,6 +35,7 @@ run_one() {
     printf '%s\n' "$status" > "$root/$tag-$mode.exit"
     python tools/summarize_native_fixed_grpo.py "$root"
     note "$tag exited with status $status"
+    if (( status == 130 || status == 143 )); then exit "$status"; fi
     return "$status"
 }
 

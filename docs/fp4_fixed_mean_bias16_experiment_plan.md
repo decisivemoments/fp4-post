@@ -57,7 +57,9 @@
 
 先在 Qwen2.5-0.5B-Instruct 和 Qwen2.5-Math-1.5B 的 step 0 比较 `direct`、`fixed`、`fixed_mean_bias16` 和逐行按固定顺序累加的 `fixed_peak_bypass16`。共享题目、采样、CUDA Graph 和计时口径。按同权重的实际采样 token 报告 TIM，同时报告显式对齐 position IDs 后的 TIM、准确率、有效奖励组比例和 rollout 耗时。
 
-后续用独立校准题上的 BF16 多回答轨迹和任务 reward 计算组内 GRPO advantage。各候选共用同一套固定尺度、固定顺序补偿和 16 通道预算，在峰值和方差给出的少量候选中，分别按未加权和按绝对 advantage 加权的配对 log-prob 误差选通道。通道集合离线固定，训练和 rollout 共用。和同预算的峰值、方差选法比较持出准确率、有效组比例、同权重 TIM 和吞吐，检验 advantage 加权的独立收益。先用 step 0 判断旁路是否改善真实 rollout，再决定是否进入 20 步 GRPO。 [运行记录](fp4_peak_bypass_dynamic_mean_runs.md)
+后续先用独立校准题上的 BF16 多回答轨迹和任务 reward 计算组内 GRPO advantage。各候选共用同一套固定尺度、固定顺序补偿和每层 16 通道预算，在峰值和方差给出的少量候选中，分别按未加权和按绝对 advantage 加权的配对 log-prob 误差选通道。具体做法是先在每条回答内求有效 token 的平均绝对误差，再乘该回答的 $|A_i|$，最后按题聚合。未加权组使用相同题目、回答和候选集合。起步在 Math-1.5B 的少数投影上做，校准题与 step 0 的持出题隔离。通道集合离线固定，训练和 rollout 共用。
+
+当前 step 0 里 Math-1.5B 的峰值旁路比 mean16 多答对 12 条，与 `fixed` 的准确率和有效组比例接近，生成耗时高于 `fixed`。下一阶段以 `fixed` 为成本参照，并在相同旁路实现中比较峰值、方差、未加权和 advantage 加权四种选法。同时报告持出准确率、有效组比例、同权重 TIM、加权误差和实际生成吞吐。由持出收益和耗时共同决定是否进入 20 步 GRPO。 [step 0 运行记录](fp4_peak_bypass_dynamic_mean_runs.md#固定顺序峰值旁路的-step-0)
 
 | 指标 | 记录方式 |
 | --- | --- |

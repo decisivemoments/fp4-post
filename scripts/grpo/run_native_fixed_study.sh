@@ -46,8 +46,8 @@ if [[ ${GRPO_PROFILE_PHASES:-false} == true ]]; then
     save_strategy=no
 fi
 
-printf 'Native FP4: %s, ranks=%d, microbatch=%d, accumulation=%d, rollout=%d, seed=%s\n' \
-    "$mode" "$ranks" "$microbatch" "$accumulation" "$((rank_batch * generation_steps))" "$seed"
+printf 'Native FP4: %s, ranks=%d, microbatch=%d, accumulation=%d, rollout=%d, generations_per_prompt=%d, seed=%s\n' \
+    "$mode" "$ranks" "$microbatch" "$accumulation" "$((rank_batch * generation_steps))" "$generations" "$seed"
 python -m torch.distributed.run --standalone --nproc-per-node="$ranks" "$entry" \
     --dataset_name "$dataset" --dataset_train_split train \
     --model_name_or_path "$model" --dtype bfloat16 --output_dir "$output" --report_to none \

@@ -80,7 +80,7 @@ FourSight 观察到训练–推理 mismatch 的尾部 token 集中于部分序�
 | P0 | 训推指标与实现核对 | 用相同 prefix 和词表对齐的 **raw log-prob** 诊断前向误差，再单独统计按相同采样规则得到的行为 log-prob 与训练重算之差。报告绝对差 P50/P95/P99、序列尾部集中程度、按 token 位置的误差、重要性比率和裁剪占比。先做 BF16 自重放和一条逐 token 对齐用例，确认已有 capture 与 reward 回调没有错步。 |
 | P0 | Native GRPO 首轮 | 先接入固定尺度与 mean16，校验 forward、dX 与 dW、版本同步和 batch 账目。Qwen2.5-0.5B-Instruct 从未蒸馏起点跑 `direct`、`fixed`、`fixed_mean_bias16` 各 20 步，统一反向配置、批次与种子，记录同版本 TIM、reward、有效奖励组和吞吐。详见[专项计划](fp4_fixed_mean_bias16_experiment_plan.md)。 |
 | P0 | 固定顺序旁路与真实 rollout | 先在 0.5B 和 Math-1.5B 的 step 0 验证固定顺序峰值旁路的持出准确率、有效奖励组和同权重 TIM。后续在相同 16 通道预算下，用组内 GRPO advantage 加权配对 log-prob 误差，和峰值、方差及未加权规则比较。 |
-| P1 | 动态局部 mean16 | 在六个模型上用四卡跑各 20 步，记录训练 reward 和在线同权重 TIM，验证动态中心化在短轨迹 MAE 上的收益能否延续到训练。 [本轮脚本与输出](fp4_peak_bypass_dynamic_mean_runs.md) |
+| P1 | 动态局部 mean16 | 在六个模型上用四卡跑各 20 步，每题八条，每步全局 256 条 completion。记录训练 reward 和在线同权重 TIM，验证动态中心化在短轨迹 MAE 上的收益能否延续到训练。 [本轮脚本与输出](fp4_peak_bypass_dynamic_mean_runs.md) |
 | P1 | 跨模型 Native GRPO | 首轮通过后，Qwen3-0.6B-Base 和 Qwen3-1.7B-Base 各按模型独立校准，完成烟测后分别跑三个配置各 20 步。优先完成两个模型的短跑，再补更多种子和长跑。 [模型和批次安排](fp4_fixed_mean_bias16_experiment_plan.md#3-执行顺序与验收) |
 
 以 $\Delta_t=\log p_\mathrm{train}(y_t\mid x,y_{<t})-\log p_\mathrm{rollout}(y_t\mid x,y_{<t})$ 连接数值误差和策略更新，相同轨迹上的概率比为 $\exp(\Delta_t)$。该量单独记录与策略参数更新带来的变化，解释时同时检查 ratio 尾部和实际裁剪行为。算法章的毕业证据至少要同时覆盖**冻结轨迹上的 mismatch**和**量化层的干预证据**。若固定 scale 消掉主要差距，优先围绕共享 scale 与 mean 的增量来写。若 mean 只降低量化重建误差，章节应收敛到观察到的作用，或调整为共享统计量的方法。若主要误差来自算子或 cache 路径，则报告动态尺度贡献的实测边界，再决定从哪项干预推进。
