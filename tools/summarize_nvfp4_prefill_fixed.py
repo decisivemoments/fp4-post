@@ -24,10 +24,15 @@ def main():
     parser.add_argument("runs", type=Path)
     parser.add_argument("output", type=Path)
     parser.add_argument("--residual-runs", type=Path)
+    parser.add_argument("--additional-runs", type=Path, action="append", default=[])
+    parser.add_argument("--additional-residual-runs", type=Path, action="append", default=[])
     args = parser.parse_args()
     args.output.mkdir(parents=True, exist_ok=True)
     logprobs, reconstruction = {}, {}
-    for root, count in ((args.runs, 14), (args.residual_runs, 8)):
+    sources = [(args.runs, 14), (args.residual_runs, 8)]
+    sources.extend((root, 14) for root in args.additional_runs)
+    sources.extend((root, 8) for root in args.additional_residual_runs)
+    for root, count in sources:
         if root is None:
             continue
         for model in sorted(root.iterdir()):
@@ -46,7 +51,7 @@ def main():
                     reconstruction[key] = row
 
     write(args.output / "fp4_prefill_logprobs.csv", list(logprobs.values()))
-    metrics = ("mismatch_p95", "mismatch_p99", "decode_bf16_mae")
+    metrics = ("mismatch_p95", "mismatch_p99", "decode_bf16_mae", "full_bf16_mae")
     comparisons = defaultdict(list)
     for (model, domain, backend, mode), row in logprobs.items():
         ref = logprobs[model, domain, backend, "direct"]

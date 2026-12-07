@@ -320,7 +320,7 @@ def quantiles(x):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--model", required=True, type=Path)
-    parser.add_argument("--data", required=True, type=Path)
+    parser.add_argument("--data", type=Path, help="DeepMath shard directory, required unless --trajectories-from is set.")
     parser.add_argument("--output", required=True, type=Path)
     parser.add_argument("--count", default=12, type=int)
     parser.add_argument("--tokens", default=32, type=int)
@@ -331,9 +331,14 @@ def main():
                        help="Use disjoint shards and technical paragraphs, with the original calibration budget.")
     group.add_argument("--calibration-only", action="store_true",
                        help="Write profiles for GRPO without running the frozen held-out matrix.")
+    group.add_argument("--trajectories-from", type=Path,
+                       help="Generate replay tokens on the exact held-out prompts in a prior replay-inputs file.")
     args = parser.parse_args()
-    if os.environ.get("METIS_NATIVE_FP4_QUANTIZER") != "te":
-        parser.error("set METIS_NATIVE_FP4_QUANTIZER=te")
+    if args.trajectories_from is None:
+        if args.data is None:
+            parser.error("--data is required unless --trajectories-from is set")
+        if os.environ.get("METIS_NATIVE_FP4_QUANTIZER") != "te":
+            parser.error("set METIS_NATIVE_FP4_QUANTIZER=te")
 
     args.output.mkdir(parents=True, exist_ok=True)
     random.seed(42)
@@ -343,6 +348,14 @@ def main():
         tok.pad_token = tok.eos_token
     model = AutoModelForCausalLM.from_pretrained(args.model, dtype=torch.bfloat16,
                                                 local_files_only=True).cuda().eval()
+    if args.trajectories_from is not None:
+        template = torch.load(args.trajectories_from, map_location="cpu", weights_only=True)
+        heldout_rows = template["heldout"]
+        samples = {domain: trajectories(model, tok, rows, args.tokens) for domain, rows in heldout_rows.items()}
+        path = args.output / "replay-inputs.pt"
+        torch.save({"model": str(args.model), "heldout": heldout_rows, "samples": samples}, path)
+        print(f"Saved replay tokens for {sum(len(rows) for rows in heldout_rows.values())} prompts to {path}", flush=True)
+        return
     source_root = Path(__file__).resolve().parents[1]
     calibration_count = 12 if args.validation else args.count
     calibration_rows = [
