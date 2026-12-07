@@ -41,6 +41,8 @@ Qwen3-0.6B 的首轮和旁路复跑重现了原轨迹及全部已有指标，用
 | 最大 mismatch | 同一配置的 `full` 和 `decode` 的 log-prob 绝对差 | 取所有有效 token 中的最大值 | `mismatch_max` |
 | 近似相等比例 | 同一配置的 `full` 和 `decode` 的 log-prob 绝对差 | 绝对差小于 $10^{-5}$ 的有效 token 占比 | `near_exact_fraction` |
 
+两份逐组 log-prob CSV 都在原始 MAE 后附上 `decode_bf16_mae_ratio_to_direct` 和 `full_bf16_mae_ratio_to_direct`。分母为同一实验阶段、模型、输入组及后端的 direct FP4 路径对应的 MAE。比值小于 1 表示量化路径更接近 BF16。纯 BF16 参考行的分母为 0，比值留空。
+
 下表汇总独立复验的四个模型与三类输入，共 12 组。先在每组内算出原始指标，再除以同模型、同输入、同后端的 `direct` 指标，最后取配对比值的中位数。`direct` 使用动态张量级 scale 并直接量化激活，因此作为分母对应 1.000。显示为 0.000 的格子按表格精度舍入，逐 token 是否完全相等由原始差异最大值确认。
 
 Native（CSV 中 `native`）使用 TE 打包 NVFP4 并执行原生 FP4 GEMM。QDQ（CSV 中 `qdq`）模拟量化与反量化，再用 BF16 计算主矩阵乘。各行的 `mode` 对应上方术语表。带 `fixed_` 的配置固定张量级 scale，仍逐块计算块尺度。

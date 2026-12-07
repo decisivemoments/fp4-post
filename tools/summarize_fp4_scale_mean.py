@@ -6,6 +6,8 @@ import json
 from pathlib import Path
 from statistics import median
 
+from fp4_logprob_ratios import with_bf16_mae_ratios
+
 
 def read(path):
     with path.open(newline="") as handle:
@@ -21,7 +23,7 @@ def write(path, rows):
 
 def cohorts(root, output):
     baseline = sorted(path for path in root.iterdir()
-                      if path.is_dir() and path.name not in {"bypass", "validation", "shape-control"}
+                      if path.is_dir() and path.name not in {"bypass", "validation", "shape-control", "summary"}
                       and path.resolve() != output)
     for main in baseline:
         yield "pilot", main
@@ -80,21 +82,22 @@ def main():
     for row in logprobs.values():
         row.setdefault("mismatch_max", "")
         row.setdefault("near_exact_fraction", "")
-    write(args.output / "fp4_scale_mean_logprobs.csv", list(logprobs.values()))
-
+    paired_logprobs = []
     metrics = ("mismatch_p95", "mismatch_p99", "decode_bf16_mae", "full_bf16_mae")
     relative = defaultdict(lambda: defaultdict(list))
     clippings = defaultdict(list)
     for (study, model, domain, backend, mode), row in logprobs.items():
+        reference = logprobs[study, model, domain, backend, "direct"]
+        paired_logprobs.append(with_bf16_mae_ratios(row, reference))
         if mode == "direct":
             continue
-        reference = logprobs[study, model, domain, backend, "direct"]
         group = study, backend, mode
         for metric in metrics:
             initial = float(reference[metric])
             if initial:
                 relative[group][metric].append(float(row[metric]) / initial)
         clippings[group].append(float(row["clip_fraction"]) * 1e6)
+    write(args.output / "fp4_scale_mean_logprobs.csv", paired_logprobs)
     rollup = []
     for (study, backend, mode), group in sorted(relative.items()):
         row = dict(study=study, backend=backend, mode=mode, pairs=len(clippings[study, backend, mode]),

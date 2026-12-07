@@ -7,6 +7,8 @@ import json
 from pathlib import Path
 from statistics import median
 
+from fp4_logprob_ratios import with_bf16_mae_ratios
+
 
 def read(path):
     with path.open(newline="") as handle:
@@ -51,13 +53,15 @@ def main():
                     assert key not in reconstruction
                     reconstruction[key] = row
 
-    write(args.output / "fp4_prefill_logprobs.csv", list(logprobs.values()))
+    paired_logprobs = []
     metrics = ("mismatch_p95", "mismatch_p99", "decode_bf16_mae", "full_bf16_mae")
     comparisons = defaultdict(list)
     for (model, domain, backend, mode), row in logprobs.items():
         ref = logprobs[model, domain, backend, "direct"]
         assert row["tokens"] == ref["tokens"]
+        paired_logprobs.append(with_bf16_mae_ratios(row, ref))
         comparisons[backend, mode].append((row, ref))
+    write(args.output / "fp4_prefill_logprobs.csv", paired_logprobs)
     rollup = []
     for (backend, mode), group in comparisons.items():
         summary = dict(backend=backend, mode=mode, groups=len(group), tokens=sum(int(row["tokens"]) for row, _ in group))
