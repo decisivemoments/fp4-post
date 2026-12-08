@@ -71,6 +71,37 @@ CUDA_VISIBLE_DEVICES=0,5,6,7 GRPO_NUM_GENERATIONS=8 NATIVE_GRPO_MODE=direct \
 python tools/summarize_peak_bypass_step0.py "$run_root/step0"
 ```
 
+## 持出和下游准确率补测
+
+2026-12-08 启动六模型准确率补测。G8 组对比初始权重 + Native Direct、Direct G8 的 `checkpoint-20`、dynamic local mean16 G8 的 `checkpoint-20`。每份训练后 checkpoint 沿用其对应的 Native 前向。DeepMath 复用 shard 3 的 256 道题、选题 seed 123、采样 seed 42、每题四条、temperature 1、最多 1024 token、单卡每批 8 题和 CUDA Graph。逐样本结果放在 `direct-g8/heldout/` 与 `dynamic-local-mean16-g8/heldout/`。
+
+下游采用 [总计划的五任务口径](masters_thesis_plan.md#51-下游评测协议)。EvalScope 1.15.1 复用模型自带对话模板及任务专用判分，贪心生成，每题一条，最多 2048 token，单卡 batch 16。各状态使用 AIME 2024/2025 各 30 题、AMC 2022–2024 共 134 题、MATH-500 共 500 题和 GPQA-Diamond 198 题。公开镜像的提交号、源文件 SHA-256 和条目数在 `outputs/assets/thesis-downstream-evalscope-1.15.1/manifest.json`。清单登记了 2024 AMC 12B 第 15 题参考答案的多余右花括号修正。原始预测、逐题评分和准确率在两组各自的 `downstream/`。
+
+使用 [评测脚本](../scripts/grpo/run_native_accuracy_panel.sh) 启动。队列入口可用 `FP4_ACCURACY_MODELS` 指定模型列表，并为各模型分配一张卡。以下命令同样覆盖 [固定均值补测](fp4_native_fixed_grpo_run.md#持出和下游准确率补测)。
+
+持出队列使用 GPU 0、1、2、3、4、6。首轮下游已完成的三份 Qwen2.5-0.5B ARC 报告留在原目录，其余 ARC 停止。五任务队列 `fp4-accuracy-downstream-5tasks` 在 GPU 0、1 重提，复用同配置且全量判分的任务报告。AMC 随更正后的参考答案重评。后台汇总在每个状态的五项评测全部通过后更新 `downstream-summary.csv`。
+
+```bash
+.conda-fp4/bin/python -m pip install --target /tmp/fp4-evalscope-1.15.1 evalscope==1.15.1
+.conda-fp4/bin/python tools/prepare_native_downstream_data.py outputs/assets/thesis-downstream-evalscope-1.15.1
+bash scripts/grpo/run_native_accuracy_panel.sh queue 0,1,2,3,4,6
+FP4_ACCURACY_SUITE=downstream bash scripts/grpo/run_native_accuracy_panel.sh queue 0,1,2,3,4,6
+```
+
+汇总使用 `.conda-fp4/bin/python tools/summarize_native_fixed_grpo.py --accuracy-only <实验目录>`，在该目录生成 `heldout-summary.csv` 与 `downstream-summary.csv`。
+
+### 统一 BF16 解码重测
+
+当前下游对照用同一 BF16 推理口径，比较六个模型的原始权重、Direct FP4 训练第 20 步权重和 dynamic local mean16 训练第 20 步权重，共 18 个模型状态。加载训练 checkpoint 时将 Metis 包装里的权重和偏置映射回原始 Transformers 线性层，逐个校验张量名称和形状。保留五项任务的提示、贪心生成、2048 token 上限和 EvalScope 判分。
+
+队列在 GPU 0、1、2、3、4、7 各跑一个模型。每个模型先用 [BF16 batch 基准](../tools/bench_bf16_downstream_batch.py) 对比 batch 16、32、64、96、128、192 的 decode 吞吐，再以 3072 token 输入和 2048 token KV 预算校验长提示的显存。同一模型的三个状态共用通过长提示验证且吞吐最高的 batch，实测数据存入本轮根目录的 `downstream-bf16-batches/`。AMC 使用更正后的独立数据目录和新的评测缓存。
+
+```bash
+FP4_ACCURACY_SUITE=downstream-bf16 bash scripts/grpo/run_native_accuracy_panel.sh queue 0,1,2,3,4,7
+```
+
+原始权重和 Direct 第 20 步的输出在 `direct-g8/downstream-bf16/`，dynamic 第 20 步在 `dynamic-local-mean16-g8/downstream-bf16/`，各自生成 `downstream-bf16-summary.csv`。此前各自使用 FP4 解码的报告留在原 `downstream/` 目录。
+
 ## 下次接续
 
 1. **先汇总 G8 同口径短跑。** 在上述根目录查看 `direct-g8/` 与 `dynamic-local-mean16-g8/` 的退出码和两份 CSV。只在两组各有 20 步及最终 checkpoint 时比较末五步 reward、最高单步、有效组、对齐 TIM 和耗时，逐模型标记重试及输出截断异常。各模型 `training_arguments.json` 应核对 `num_generations=8`、`generation_batch_size=128` 和 `gradient_accumulation_steps`。旧 G4 的训练结果和本页前半的冻结 step 0 数值单列。

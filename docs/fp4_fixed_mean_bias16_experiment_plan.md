@@ -43,7 +43,7 @@
 | P1.1 · 两个 Qwen3 Base 的 Native GRPO | 先跑 Qwen3-0.6B-Base，再跑 Qwen3-1.7B-Base。各自完成离线校准、BF16 与 Native 的固定轨迹回放、两步烟测，再用 seed 42 跑 `direct`、`fixed`、`fixed_mean_bias16` 各 20 步。0.6B 复用已有独立回放轨迹，1.7B 用同一组持出题生成自己的固定轨迹。 | 新增六个短跑结果。每个模型内配对报告 TIM、BF16 MAE、首次与最高单步 reward、前后各五步均值和有效奖励组比例。保留收益弱的模型结果。 |
 | P1.2 · 多种子与长跑 | 先用 seed 43、44 复验决定结论的关键对照 `fixed` ↔ `fixed_mean_bias16`。若共享尺度的在线收益是主要结论，同样复验 `direct` ↔ `fixed`。有窗口时选一个完成三组短跑的模型，将主配置和配对基线延长到 84 步。 | 报告逐种子结果及持出得分。若短跑与长跑趋势不同，分别给出两个区间的结果。 |
 | P1.3 · 跨引擎 | 若独立 rollout 引擎支持同一校准元数据与补偿，补同版本权重的跨引擎冻结回放。 | 注明 kernel、精度、张量并行方式和尺度共享口径。 |
-| P1.4 · 下游评测 | 后续为已完成的 step 0、20 和选定长跑 checkpoint 补 AIME 2024、AIME 2025、AMC 2022–2024、MATH-500、ARC、GPQA-Diamond。复用 [总计划的 AAAI 评测协议](masters_thesis_plan.md#51-下游评测协议)，各配置保留自身 Native 配方。 | 保存逐任务准确率、题目数、相对同配置起点的变化，以及 EvalScope 版本和实际数据 split。 |
+| P1.4 · 下游评测 | 后续为已完成的 step 0、20 和选定长跑 checkpoint 补 AIME 2024、AIME 2025、AMC 2022–2024、MATH-500、GPQA-Diamond。复用 [总计划的下游评测协议](masters_thesis_plan.md#51-下游评测协议)，各配置保留自身 Native 配方。 | 保存逐任务准确率、题目数、相对同配置起点的变化，以及 EvalScope 版本和实际数据 split。 |
 
 **接入要点。** 当前在线 GRPO 入口只有 Native direct 和已有 moving mean 路径的运行校验。原回放探针用显式截幅和附加 amax 行来控制 TE 的动态量化器，这条路径先用于数值对照，单独标注附加行开销。有固定尺度实现后，再对齐其数值并测吞吐。补偿每个权重版本重算，与当前打包权重使用同一份 $\hat W$。在 optimizer update、rollout 同步和 checkpoint 加载后验证缓存刷新。训练前向若缓存补偿，反向仍需校验当前方案的均值项对 `dW` 的贡献。用无量化等价式做基准，再对齐同舍入设置的显式量化参考和超界输入的截幅梯度策略。三个 Native 主组使用同一类反向精度、舍入与梯度处理。 [GRPO 入口](../src/grpo/grpo.py) · [Native forward/backward](../src/Metis/Metis/native_fp4.py) · [校准及截幅说明](fp4_scale_mean_study.md)
 

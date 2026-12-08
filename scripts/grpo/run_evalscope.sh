@@ -24,7 +24,7 @@ Examples:
   MODEL_KEY=qwen2_5_math_7b bash scripts/grpo/run_evalscope.sh /path/to/checkpoint exp-7b
 
 Defaults:
-  EVALSCOPE_DATASETS="aime24 aime25 amc math_500 minerva_math arc gpqa_diamond mmlu_pro"
+  EVALSCOPE_DATASETS="aime24 aime25 amc math_500 gpqa_diamond"
   EVAL_BATCH_SIZE is loaded from configs/grpo/model_env/<model_key>.sh when model_key is known.
   EVALSCOPE_EXTRA_ARGS="" can be used to pass cluster/version-specific evalscope flags, e.g. LIMIT.
   EVALSCOPE_PRINT_NAME_ONLY=true prints the inferred output name and exits.

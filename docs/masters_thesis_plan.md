@@ -43,7 +43,7 @@ HiFloat4 在其 FP4 配置下将 rollout 退化与激活异常值、量化后大
 | P0 | 蒸馏预算和 GRPO 起步 | 两种蒸馏精度各做一条逐级保存的训练，先用 0、50、200、500 optimizer steps 作为检查点计划，记录实际参与损失的 assistant token 和 GPU 小时。统一按 token 预算比较，冻结评测协议后用其中一个预算进入 20 步 GRPO。 |
 | P1 | 数据与长度消融 | 先做 DeepMath 域内和一份可用的域外教师轨迹，同监督 token 比较。若有足够长轨迹，再按同来源、短截断与长截断对照，以实测 token 匹配预算。记录教师答案正确率、长度和数据去重。 |
 | P1 | 面向 rollout 的数据选择 | 如需增强算法贡献，测试在相同教师 token 预算下，是否优先蒸馏“教师答对、原始学生常答错”的题目。与随机抽样比较，控制长度与教师正确率，目标是在独立评测集上恢复更多有效奖励组。 |
-| P1 | 下游与更长 RL | 用第 5.1 节的 AAAI 六任务协议评估起始 checkpoint、蒸馏后和 GRPO 后的 W4A4 表现。先补已有短跑 checkpoint 的下游分数，再将关键对照延长到 84–100 步，有余量再验证 1.5B。GSM8K 可作为额外的数学评测。 |
+| P1 | 下游与更长 RL | 用第 5.1 节的五任务协议评估起始 checkpoint、蒸馏后和 GRPO 后的 W4A4 表现。先补已有短跑 checkpoint 的下游分数，再将关键对照延长到 84–100 步，有余量再验证 1.5B。GSM8K 可作为额外的数学评测。 |
 
 在蒸馏长跑之前，用少量固定题目筛选 Qwen2.5-0.5B-Instruct、Qwen3-0.6B-Base 和 Qwen3-1.7B-Base 的 rollout 退化与恢复空间。0.5B Instruct 保留为历史对齐锚点，两款 Qwen3 Base 已确认有本地权重。Qwen2-0.5B-Instruct、Qwen2.5-Math-1.5B 与 Qwen3.5-0.8B-Base 视预算补充。统一保留筛选表和模型各自的模板、解码行为、纯 BF16 与 QDQ 对照。用独立题集确认选中的主场景，并保留效果较弱的模型结果作为适用范围。
 
@@ -93,7 +93,9 @@ FourSight 观察到训练–推理 mismatch 的尾部 token 集中于部分序�
 
 ### 5.1 下游评测协议
 
-补测沿用 AAAI 文稿的六个 EvalScope 任务。数学题为 **AIME 2024、AIME 2025、AMC 2022–2024、MATH-500**，通用与科学推理为 **ARC、GPQA-Diamond**。启动时设置 `EVALSCOPE_DATASETS="aime24 aime25 amc math_500 arc gpqa_diamond"`。AMC 使用原稿的年份范围。原稿未注明 ARC 子集，补测前核对旧运行记录并登记实际采用的子集。每题贪心生成一条，保持 `do_sample=false`、`temperature=0`、`top_k=0`、`top_p=1.0` 与最多 2048 个新 token，用 EvalScope 的任务专用抽取器与准确率评分。新运行保存 EvalScope 版本、数据集版本和实际 split、题目数、模型模板与精度配置。 [AAAI 文稿的评测设置](../AuthorKit27/fp4_post_aaai_draft.tex#L234) · [本地评测入口](../scripts/grpo/run_evalscope.sh)
+下游补测使用五个 EvalScope 任务，共 892 题。数学题为 **AIME 2024、AIME 2025、AMC 2022–2024、MATH-500**，科学推理为 **GPQA-Diamond**。启动时设置 `EVALSCOPE_DATASETS="aime24 aime25 amc math_500 gpqa_diamond"`。由于 ARC 耗时较长，本轮移出补测矩阵，已经完成的历史报告保留。每题贪心生成一条，保持 `do_sample=false`、`temperature=0`、`top_k=0`、`top_p=1.0` 与最多 2048 个新 token，用 EvalScope 的任务专用抽取器与准确率评分。新运行保存 EvalScope 版本、数据集版本和实际 split、题目数、模型模板与精度配置。 [AAAI 文稿的历史评测设置](../AuthorKit27/fp4_post_aaai_draft.tex#L234) · [本地评测入口](../scripts/grpo/run_evalscope.sh)
+
+比较 Direct FP4 与 dynamic local mean16 两种 GRPO 训练配方时，将原始权重和两个第 20 步 checkpoint 全部用同一 BF16 前向解码，以控制推理精度和量化配方。三个状态在同一模型内使用同一实测 batch size。各自 FP4 解码的数据用于观察各配方的端到端表现。 [六模型 BF16 重测](fp4_peak_bypass_dynamic_mean_runs.md#统一-bf16-解码重测)
 
 后续评测先为已有 20 步实验补齐 step 0 和 step 20 的同配置结果，再评选定的蒸馏快照及较长 GRPO checkpoint。FP4 组使用对应的 Native NVFP4 配方和校准，BF16 锚点保留原精度。逐任务报告准确率和相对同模型起点的变化。现有 DeepMath 持出集仍承担域内起步诊断，单列其每题四次采样的结果。 [Native 短跑及持出评测](fp4_native_fixed_grpo_run.md)
 

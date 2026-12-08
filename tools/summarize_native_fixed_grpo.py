@@ -8,6 +8,7 @@ import re
 from collections import defaultdict
 from pathlib import Path
 from statistics import mean, quantiles
+from tempfile import NamedTemporaryFile
 
 
 def jsonl_rows(path):
@@ -82,18 +83,38 @@ def summarize_heldout(root):
     return results
 
 
+def summarize_downstream(root, directory="downstream"):
+    results = []
+    for marker in sorted((root / directory).glob("*/*/step-*/complete")):
+        attempt = Path(marker.read_text().strip())
+        with (attempt / "accuracy.csv").open(newline="") as handle:
+            for row in csv.DictReader(handle):
+                results.append(dict(model=marker.parents[2].name, mode=marker.parents[1].name,
+                                    optimizer_step=marker.parent.name.removeprefix("step-"), **row))
+    return results
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("root", type=Path)
+    parser.add_argument("--accuracy-only", action="store_true")
     args = parser.parse_args()
-    files = ("reward-summary.csv", "same-weight-tim-summary.csv", "heldout-summary.csv")
-    results = (*summarize(args.root), summarize_heldout(args.root))
+    files = ("heldout-summary.csv", "downstream-summary.csv", "downstream-bf16-summary.csv")
+    results = (summarize_heldout(args.root), summarize_downstream(args.root),
+               summarize_downstream(args.root, "downstream-bf16"))
+    if not args.accuracy_only:
+        files = ("reward-summary.csv", "same-weight-tim-summary.csv", *files)
+        results = (*summarize(args.root), *results)
     for filename, rows in zip(files, results, strict=True):
         if rows:
-            with (args.root / filename).open("w", newline="") as f:
+            with NamedTemporaryFile(mode="w", newline="", dir=args.root, delete=False) as f:
                 writer = csv.DictWriter(f, fieldnames=list(rows[0]))
                 writer.writeheader()
                 writer.writerows(rows)
+            temporary = Path(f.name)
+            target = args.root / filename
+            temporary.chmod(target.stat().st_mode & 0o777 if target.exists() else 0o644)
+            temporary.replace(target)
 
 
 if __name__ == "__main__":

@@ -97,3 +97,9 @@ Math 队列于北京时间 2026-12-07 03:47 完成，从提交到结束约 5 小
 | Qwen2.5-Math-7B | `fixed_mean_bias16` | 0.1719 | 0.1328 |
 
 Qwen2.5-0.5B-Instruct、Qwen3-0.6B-Base 和 Qwen3-1.7B-Base 也各有三个完整的 20 步 checkpoint。前期的 Bash 退出码 127 保留在原日志，训练完成以最后的 checkpoint 状态、权重和训练历史核验。三模型的持出评测全部完成，共 18 份，每份 256 题、每题四条。在重建汇总时，修复了 Unicode 行分隔符被误识别为 JSONL 换行的问题，逐份验证了 1024 条记录和每题四个唯一的采样编号。Math 夜间队列的预算覆盖 20 步训练。 [五模型训练汇总](results/native_graph_grpo_20step_reward.csv) · [持出评测汇总](results/native_graph_grpo_heldout.csv)
+
+## 持出和下游准确率补测
+
+2026-12-08 的评测队列复用 0.5B、0.6B 和 1.7B 原有的 `fixed_mean_bias16` 持出结果。Math-1.5B、Math-7B 补测 step 0/20，7B 加载四卡回退运行的分片 checkpoint。五个已有训练 checkpoint 的模型均补五项下游任务 step 0/20。Qwen3-4B 复用独立冻结校准测 `fixed_mean_bias16` step 0，该配方暂无第 20 步训练 checkpoint。
+
+0.5B、0.6B、1.7B 的原始评测在 `outputs/grpo/native-fixed-mean16-2026-12-06/graph/{heldout,downstream}/`，Math 在 `outputs/grpo/qwen2.5-math-native-graph-2026-12-06/{heldout,downstream}/`。Qwen3-4B 的初始评测在 `outputs/grpo/native-fp4-bypass-dynamic-2026-12-07.ozP7Tb/{heldout,downstream}/`。 [下游和持出协议、启动命令与结果格式](fp4_peak_bypass_dynamic_mean_runs.md#持出和下游准确率补测)
