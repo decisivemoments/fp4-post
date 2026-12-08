@@ -7,7 +7,7 @@ __pycache__/
 *.py[cod]
 
 # Training and analysis outputs
-outputs/
+/outputs
 tmp*/
 *.log
 train.log
@@ -27,3 +27,4 @@ pic/
 
 
 **/.DS_Store
+.conda-fp4
