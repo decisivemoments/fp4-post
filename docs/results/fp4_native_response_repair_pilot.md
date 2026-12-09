@@ -46,6 +46,23 @@ Qwen2.5-0.5B-Instruct 和 Qwen2.5-Math-1.5B 各完成 24 道 DeepMath 题的首�
 
 对 0.5B 另跑三个种子，提示明确要求只输出盒装整数，生成上限为 256。正式判分得到 4 个全对组，原文检查确认其中 32 份都是正常短答。工具没有误报，也没有触发替换。这个面板验证了工具能保留正常全对组。真实全对组中的退化修复仍需更多样本。
 
+### 短跑 CSV 怎么读
+
+`analysis/summary.csv`、`analysis/heldout-paired.csv` 和 `analysis/panel-costs.csv` 沿用正式实验的定义。`codex-spot/score.csv` 用同一盲审评分器处理 AI 片段标签，列名也沿用相应评分表。追加实验的 `first-8/analysis/summary.csv` 中，正答优先策略的 `attempted_tokens` 计入触发题的 8 条候选。 [共用 CSV 逐列说明](fp4_native_response_repair.md#csv-逐列说明)
+
+实际触发补采的 `on-demand/summary.csv` 每个模型一行，字段如下。
+
+| 列名 | 含义 |
+| --- | --- |
+| `model` | 模型简称，与正式实验相同。 |
+| `prompts` | 这一模型首轮采样的新题数。 |
+| `triggered` | 检测后实际执行补采的题数。 |
+| `first_correct` | 首轮 8 条全判错，替换后至少留下 1 条正答的题数。 |
+| `correct_change` | 8 个题组替换后的正答总数减去首轮正答总数。 |
+| `proxy_repairs` | 至少换掉 1 条单份规则标记回答的题组数，新回答也须通过单份规则。 |
+| `initial_gpu_seconds` | 首轮实测生成时间，秒。 |
+| `retry_gpu_seconds` | 只对命中题实际补采的实测生成时间，秒。 |
+
 ### 复现和产物
 
 - 原始首轮、补采、命令和分析在 `outputs/grpo/native-direct-g8-response-repair.C6hNV7/first-24/`。表格来自其中的 `analysis-v2/summary.csv`。具体替换位置记录在 `analysis-v2/group-replay.jsonl`，位置从 0 开始计数。

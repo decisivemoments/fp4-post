@@ -418,6 +418,11 @@ class GRPOScriptArguments(ScriptArguments):
         metadata={"help": "Capture Qwen single-token rollout forwards with static KV cache."},
     )
 
+    repair_rollouts: bool = field(
+        default=False,
+        metadata={"help": "Replace flagged G8 answers using one same-prompt FP4 retry per flagged slot."},
+    )
+
     use_metis: bool = field(
         default=False,
         metadata={"help": "Whether to use Metis to fp4 train."}
@@ -858,14 +863,23 @@ def main(script_args, training_args, model_args, dataset_args):
         wrapper.set_model(model)
         reward_funcs[0] = wrapper
         rollout_wrappers.append(wrapper)
-    # Initialize the GRPO trainer
-    trainer = GRPOTrainer(
+    trainer_class = GRPOTrainer
+    repair_kwargs = {}
+    if script_args.repair_rollouts:
+        if script_args.reward_funcs != ["accuracy_reward"] or not script_args.metis_native_fp4:
+            raise ValueError("Rollout repair requires Native FP4 and the binary accuracy reward.")
+        from rollout_repair_trainer import RepairGRPOTrainer
+
+        trainer_class = RepairGRPOTrainer
+        repair_kwargs["repair_reward"] = custom_accuracy_reward
+    trainer = trainer_class(
         model=model,
         reward_funcs=reward_funcs,
         args=training_args,
         train_dataset=dataset[script_args.dataset_train_split],
         eval_dataset=dataset[script_args.dataset_test_split] if training_args.eval_strategy != "no" else None,
         peft_config=get_peft_config(model_args),
+        **repair_kwargs,
     )
     if script_args.use_metis and training_args.deepspeed:
         trainer.add_callback(_DeepSpeedMetisWeightVersions())
