@@ -102,6 +102,33 @@ FP4_ACCURACY_SUITE=downstream-bf16 bash scripts/grpo/run_native_accuracy_panel.s
 
 原始权重和 Direct 第 20 步的输出在 `direct-g8/downstream-bf16/`，dynamic 第 20 步在 `dynamic-local-mean16-g8/downstream-bf16/`，各自生成 `downstream-bf16-summary.csv`。此前各自使用 FP4 解码的报告留在原 `downstream/` 目录。
 
+最终对照核对了 checkpoint、BF16 配置、batch 和数据版本。按任务子集与题目编号配对，并核对三组实际提示文本和参考答案。逐模型逐任务记录仅 Dynamic 答对与仅 Direct 答对的题数，使用双侧精确 McNemar 检验，并对六模型五任务的 30 个比较做 Holm 校正。该检验衡量同一批题上的差异，训练种子仍为 42。
+
+Qwen3-4B Dynamic 的 AMC 2023 子集编号 20 在 EvalScope 的 30 秒和 120 秒两次符号判分中超时。题目要求常数 $a_{2023}=-1$，模型抽取的多项式在 $t=0$ 时等于 1，人工复核计错。原始 EvalScope 报告仍保留 26/133，最终表登记这一次复核，使用 26/134。
+
+```bash
+g8=outputs/grpo/native-fp4-bypass-dynamic-2026-12-07.ozP7Tb
+.conda-fp4/bin/python tools/summarize_bf16_downstream_comparison.py "$g8" \
+  --qwen3-4b-timeout-attempt "$g8/dynamic-local-mean16-g8/downstream-bf16/qwen3-4b/dynamic_local_mean_16/step-20/attempt.TC0KGB" \
+  --output docs/results/fp4_downstream_bf16_comparison.csv
+```
+
+六模型 18 个状态共评 16,056 条回答。Dynamic 第 20 步与 Direct 第 20 步相比，在 30 个模型与任务组合中有 12 升、9 平、9 降。MATH-500 的六模型结果 4 升 2 降，合计多答对 33/3,000 题，平均高 1.10 个百分点。最大增幅是 Math-7B 的 66.4% → 70.8%，Qwen3-1.7B 从 60.4% → 63.4%，Math-1.5B 和 Qwen3-0.6B 分别下降 1.2 和 1.4 个百分点。GPQA 两升四降，0.5B 从 12.12% → 21.21%。Holm 校正后最小 $p=0.118$。本轮为单训练种子，结果支持 MATH-500 上的局部收益信号，尚未建立跨任务或跨种子的稳定收益。 [完整正确数和逐题配对结果](results/fp4_downstream_bf16_comparison.csv)
+
+#### GPQA 答案格式复核
+
+EvalScope 1.15.1 的 GPQA 提示要求 `ANSWER: <字母>`。Math-7B 的原始权重、Direct 第 20 步和 Dynamic 第 20 步分别只有 8、9、2 条回答成功抽出选项。以同一规则离线复核六模型 18 份保存的 GPQA 回答，只在原抽取为空时接受以 `\boxed{A}`、`\fbox{A}` 等单一明确选项结束的回答。Math-7B 三个状态的正确数从 1、5、0 变为 21、38、40，分母均为 198。Dynamic 与 Direct 配对后，20 题仅 Dynamic 答对，18 题仅 Direct 答对，双侧精确检验 $p=0.871$。这说明官方格式分数上的 Dynamic 降幅不能代表推理准确率下降。历史 8.59% 见 AAAI 文稿，旧评测版本和逐题记录未核实，无法确定两轮差异全部来自抽取规则。
+
+```bash
+g8=outputs/grpo/native-fp4-bypass-dynamic-2026-12-07.ozP7Tb
+.conda-fp4/bin/python tools/summarize_bf16_downstream_comparison.py "$g8" \
+  --gpqa-final-boxed \
+  --qwen3-4b-timeout-attempt "$g8/dynamic-local-mean16-g8/downstream-bf16/qwen3-4b/dynamic_local_mean_16/step-20/attempt.TC0KGB" \
+  --output docs/results/fp4_downstream_bf16_gpqa_format_audit.csv
+```
+
+复核使用上述 BF16 目录内的原始 reviews，官方结果表保留为 EvalScope 1.15.1 口径。 [六模型 GPQA 复核 CSV](results/fp4_downstream_bf16_gpqa_format_audit.csv)
+
 ## 下次接续
 
 1. **先汇总 G8 同口径短跑。** 在上述根目录查看 `direct-g8/` 与 `dynamic-local-mean16-g8/` 的退出码和两份 CSV。只在两组各有 20 步及最终 checkpoint 时比较末五步 reward、最高单步、有效组、对齐 TIM 和耗时，逐模型标记重试及输出截断异常。各模型 `training_arguments.json` 应核对 `num_generations=8`、`generation_batch_size=128` 和 `gradient_accumulation_steps`。旧 G4 的训练结果和本页前半的冻结 step 0 数值单列。

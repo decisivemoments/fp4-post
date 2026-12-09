@@ -102,11 +102,13 @@ fi
 
 if [[ "$suite" == downstream || "$suite" == downstream-bf16 ]]; then
     out="$results/$suite/$tag/$mode/step-$step"
+    mkdir -p "$out"
+    exec {eval_lock}> "$out/.eval.lock"
+    flock "$eval_lock"
     if [[ -f "$out/complete" ]]; then
         printf 'Reusing %s\n' "$out"
         exit 0
     fi
-    mkdir -p "$out"
     attempt=$(mktemp -d "$out/attempt.XXXXXX")
     export PYTHONPATH="$PWD/tools:$PYTHONPATH"
     export FP4_EVALSCOPE_RUNTIME=${FP4_EVALSCOPE_RUNTIME:-/tmp/fp4-evalscope-1.15.1}

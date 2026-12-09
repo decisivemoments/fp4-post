@@ -1,0 +1,7 @@
+model,dataset,questions,batch,initial_correct,direct_correct,dynamic_correct,dynamic_minus_direct_pp,dynamic_only_correct,direct_only_correct,mcnemar_exact_p,manually_adjudicated_count,initial_official_extracted,initial_recovered_options,initial_recovered_correct,direct_official_extracted,direct_recovered_options,direct_recovered_correct,dynamic_official_extracted,dynamic_recovered_options,dynamic_recovered_correct,mcnemar_holm_p
+qwen2.5-0p5,gpqa_diamond,198,192,30,32,45,6.565657,29,16,0.07245426,0,114,29,3,116,32,8,118,34,3,0.43472556
+qwen2.5-math-1p5,gpqa_diamond,198,192,2,4,4,0.0,2,2,1.0,0,2,9,1,4,6,2,1,7,3,1.0
+qwen2.5-math-7b,gpqa_diamond,198,64,21,38,40,1.010101,20,18,0.87141468,0,8,50,20,9,83,33,2,97,40,1.0
+qwen3-0p6,gpqa_diamond,198,16,27,32,29,-1.515152,2,5,0.453125,0,82,0,0,80,0,0,85,0,0,1.0
+qwen3-1p7,gpqa_diamond,198,16,54,53,51,-1.010101,11,13,0.83881974,0,180,0,0,177,1,1,176,0,0,1.0
+qwen3-4b,gpqa_diamond,198,32,21,20,21,0.505051,9,8,1.0,0,26,0,0,23,0,0,26,0,0,1.0

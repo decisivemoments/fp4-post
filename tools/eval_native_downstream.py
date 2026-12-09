@@ -5,6 +5,7 @@ import csv
 import json
 from importlib.metadata import version
 from pathlib import Path
+from threading import RLock
 
 from evalscope.api.model import ModelAPI
 from evalscope.config import TaskConfig
@@ -56,11 +57,32 @@ def previous_results(output, metadata, datasets):
     return rows, paths
 
 
+class LockedTokenizer:
+    def __init__(self, tokenizer):
+        self.tokenizer = tokenizer
+        self.lock = RLock()
+
+    def __call__(self, *args, **kwargs):
+        with self.lock:
+            return self.tokenizer(*args, **kwargs)
+
+    def __getattr__(self, name):
+        value = getattr(self.tokenizer, name)
+        if name not in ("apply_chat_template", "decode", "batch_decode"):
+            return value
+
+        def tokenize(*args, **kwargs):
+            with self.lock:
+                return value(*args, **kwargs)
+
+        return tokenize
+
+
 class NativeEvalModel(ModelScopeAPI):
     def __init__(self, model, tokenizer, name):
         ModelAPI.__init__(self, model_name=name)
         self.model = model
-        self.tokenizer = tokenizer
+        self.tokenizer = LockedTokenizer(tokenizer)
         self.device = "cuda"
         self.chat_template = None
         self.tokenizer_call_args = {}
