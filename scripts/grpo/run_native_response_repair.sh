@@ -20,6 +20,12 @@ export PYTHONPATH="$PWD/src:$PWD/src/grpo:/tmp/fp4-te-runtime:/tmp/fp4-ds-runtim
 export METIS_NATIVE_FP4_QUANTIZER=te HF_HUB_OFFLINE=1 HF_DATASETS_OFFLINE=1
 export TOKENIZERS_PARALLELISM=false OMP_NUM_THREADS=4
 export TZ=Asia/Shanghai
+capture_args=()
+verify_args=()
+if [[ ${FP4_CAPTURE_TOKEN_DISTRIBUTIONS:-false} == true ]]; then
+    capture_args=(--capture-token-distributions)
+    verify_args=(--token-distributions)
+fi
 shard=outputs/assets/deepmath-grpo/train-00003-of-00010.parquet
 models=("${MODEL_ROOT:-/cfs/users/zhangjunyi/fp4-post-models}/Qwen2.5-Math-1.5B" outputs/assets/Qwen2.5-0.5B-Instruct)
 tags=(qwen2.5-math-1p5 qwen2.5-0p5)
@@ -85,9 +91,9 @@ run_panel() {
         python -u tools/eval_native_fixed_grpo.py --model "${models[model]}" --mode direct \
         --shard "$shard" --prompt-manifest "$manifest" --output "$target/step-0.jsonl" \
         --count "$count" --batch 8 --generations "$generations" --max-new-tokens 1024 \
-        --seed "$seed" --cuda-graph --capture-timing --save-token-ids > "$target/run.log" 2>&1 || status=$?
+        --seed "$seed" --cuda-graph --capture-timing --save-token-ids "${capture_args[@]}" > "$target/run.log" 2>&1 || status=$?
     if (( status == 0 )); then
-        python tools/verify_native_response_panel.py "$target" "$manifest" "$generations" || status=$?
+        python tools/verify_native_response_panel.py "$target" "$manifest" "$generations" "${verify_args[@]}" || status=$?
     fi
     printf '%s\n' "$status" > "$target/run.exit"
     printf '%s finish panel=%s model=%s seed=%s status=%s\n' "$(date -Iseconds)" "$panel" "${tags[model]}" "$seed" "$status"
@@ -137,7 +143,7 @@ for pid in "${pids[@]}"; do
     wait "$pid" || status=$?
 done
 printf '%s\n' "$status" > "$run_root/sampling.exit"
-if (( status == 0 )); then
+if (( status == 0 )) && [[ ${FP4_CAPTURE_TOKEN_DISTRIBUTIONS:-false} != true ]]; then
     python tools/analyze_native_response_repair.py "$run_root" "$run_root/analysis"
 fi
 exit "$status"

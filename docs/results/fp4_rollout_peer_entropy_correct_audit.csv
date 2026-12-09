@@ -1,0 +1,7 @@
+model,seed,prompt_id,generation,stop_token,prefix_reward,full_reward
+qwen2.5-0p5,42,6341,4,512,0,1
+qwen2.5-0p5,44,9656,5,512,0,1
+qwen2.5-math-1p5,42,5449,3,512,0,1
+qwen2.5-math-1p5,43,5793,7,512,0,1
+qwen2.5-math-1p5,43,6169,7,512,1,1
+qwen2.5-math-1p5,44,5275,0,512,0,1

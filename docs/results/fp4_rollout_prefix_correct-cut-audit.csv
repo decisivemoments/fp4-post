@@ -1,0 +1,6 @@
+seed,prompt_id,generation,stop_token,original_length,prefix_reward,full_reward
+42,5449,3,256,1024,0,1
+43,6169,7,384,1024,1,1
+43,6169,7,512,1024,1,1
+44,5275,0,256,982,0,1
+44,8255,7,512,945,0,1

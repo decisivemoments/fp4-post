@@ -1,0 +1,13 @@
+phase,model,seed,compared,identical_token_sequences
+initial,qwen2.5-0p5,42,2048,2048
+initial,qwen2.5-0p5,43,2048,2048
+initial,qwen2.5-0p5,44,2048,2048
+initial,qwen2.5-math-1p5,42,2048,2048
+initial,qwen2.5-math-1p5,43,2048,2048
+initial,qwen2.5-math-1p5,44,2048,2048
+retry,qwen2.5-0p5,1042,1024,1024
+retry,qwen2.5-0p5,1043,1024,1024
+retry,qwen2.5-0p5,1044,1024,1024
+retry,qwen2.5-math-1p5,1042,1024,1024
+retry,qwen2.5-math-1p5,1043,1024,1024
+retry,qwen2.5-math-1p5,1044,1024,1024

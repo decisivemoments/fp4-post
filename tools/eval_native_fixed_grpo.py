@@ -102,6 +102,8 @@ def main():
                         help="Record same-weight TIM and generation timing in the output directory.")
     parser.add_argument("--capture-timing", action="store_true", help="Record generation timing without TIM replay.")
     parser.add_argument("--save-token-ids", action="store_true", help="Save response token IDs and the ending reason.")
+    parser.add_argument("--capture-token-distributions", action="store_true",
+                        help="Save each sampled token's log-probability and the sampling entropy in nats.")
     args = parser.parse_args()
     if (args.mode.startswith("fixed") or args.mode in BYPASS_MODES) and args.calibration is None:
         parser.error("--calibration is required for fixed-scale and bypass modes")
@@ -175,6 +177,12 @@ def main():
             inputs = tokenizer.apply_chat_template(prompts, tokenize=True, return_dict=True, return_tensors="pt",
                                                    padding=True, add_generation_prompt=True).to("cuda")
             kwargs = dict(**inputs, generation_config=config)
+            token_stats = None
+            if args.capture_token_distributions:
+                from rollout_token_stats import RolloutTokenStats
+
+                token_stats = RolloutTokenStats()
+                kwargs["logits_processor"] = [token_stats]
             if not capture_timing:
                 output = generate(**kwargs)
             else:
@@ -195,17 +203,26 @@ def main():
             eos = torch.isin(generated, torch.as_tensor(config.eos_token_id, device=generated.device))
             valid = eos.cumsum(dim=1).eq(eos.long())
             tokens = [ids[mask].tolist() for ids, mask in zip(generated, valid, strict=True)]
+            if token_stats is not None:
+                logprobs, entropies = token_stats.finish(generated)
+                if not (torch.isfinite(logprobs[valid]).all() and torch.isfinite(entropies[valid]).all()):
+                    raise ValueError(f"Non-finite sampling statistics in batch at prompt offset {start}.")
+                logprobs = logprobs.cpu().tolist()
+                entropies = entropies.cpu().tolist()
             texts = tokenizer.batch_decode(tokens, skip_special_tokens=True)
             rewards = custom_accuracy_reward([[{"role": "assistant", "content": text}] for text in texts], solutions)
             for idx, (ids, text, reward) in enumerate(zip(tokens, texts, rewards, strict=True)):
                 row = dict(prompt_id=batch_ids[idx // args.generations], generation=idx % args.generations,
                            reward=reward, length=len(ids), terminated=bool(ids and ids[-1] == tokenizer.eos_token_id),
                            text=text)
-                if args.save_token_ids:
+                if args.save_token_ids or token_stats is not None:
                     row["token_ids"] = ids
                     row["finish_reason"] = (
                         "eos" if row["terminated"] else "length" if len(ids) == args.max_new_tokens else "other"
                     )
+                if token_stats is not None:
+                    row["sampled_token_logprobs"] = logprobs[idx][:len(ids)]
+                    row["token_entropy_nats"] = entropies[idx][:len(ids)]
                 handle.write(json.dumps(row, ensure_ascii=False) + "\n")
             handle.flush()
             if capture_timing:
