@@ -1,0 +1,4 @@
+checkpoint,questions,official_generation_correct,terminal_boxed_rescore_correct,choice_probe_correct,choice_probe_answer_a,choice_probe_answer_b,choice_probe_answer_c,choice_probe_answer_d
+initial,198,1,2,68,39,51,75,33
+direct_step20,198,2,4,65,36,48,82,32
+dynamic_local_mean16_step20,198,1,4,67,38,47,77,36

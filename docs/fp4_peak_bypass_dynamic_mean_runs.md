@@ -129,6 +129,37 @@ g8=outputs/grpo/native-fp4-bypass-dynamic-2026-12-07.ozP7Tb
 
 复核使用上述 BF16 目录内的原始 reviews，官方结果表保留为 EvalScope 1.15.1 口径。 [六模型 GPQA 复核 CSV](results/fp4_downstream_bf16_gpqa_format_audit.csv)
 
+##### Math-1.5B 四选一诊断
+
+Math-1.5B 的自由生成出现格式漏判和大量复读。原始权重、Direct 第 20 步、Dynamic 第 20 步分别有 188、181、182 条回答复读了 GPQA 的开头指令。重新分词后，末尾 256 个 token 中至少有一个六元片段重复八次的回答分别为 47、46、48 条。
+
+| BF16 权重 | 官方自由生成 | 复核末尾 boxed 选项 | 四选一探针 |
+| --- | ---: | ---: | ---: |
+| 原始权重 | 1/198（0.51%） | 2/198（1.01%） | 68/198（34.34%） |
+| Direct 第 20 步 | 2/198（1.01%） | 4/198（2.02%） | 65/198（32.83%） |
+| Dynamic 第 20 步 | 1/198（0.51%） | 4/198（2.02%） | 67/198（33.84%） |
+
+四选一探针复用同一批 198 道题、选项顺序和对话模板。在 assistant 起始位置加 `ANSWER:`，按下一 token 的 ` A`、` B`、` C`、` D` logits 取最大值，batch 16，三个状态分别使用 GPU 2、3、4。Dynamic 与 Direct 配对后，4 题仅 Dynamic 答对，2 题仅 Direct 答对（双侧精确 $p=0.6875$）。探针衡量给定答案格式后的选项选择，正式分数继续使用自由生成口径。逐题 logits 和日志位于 `outputs/grpo/native-fp4-bypass-dynamic-2026-12-07.ozP7Tb/gpqa-choice-math-1p5.59H9rr/`。 [精简结果 CSV](results/fp4_downstream_bf16_gpqa_math_1p5_choice_probe.csv)
+
+```bash
+export PATH="$PWD/.conda-fp4/bin:$PATH"
+export PYTHONPATH="$PWD/src:$PWD/src/grpo:/tmp/fp4-te-runtime:/tmp/fp4-ds-runtime:/usr/local/lib/python3.12/dist-packages"
+export HF_HUB_OFFLINE=1 HF_DATASETS_OFFLINE=1 TOKENIZERS_PARALLELISM=false OMP_NUM_THREADS=4
+g8=outputs/grpo/native-fp4-bypass-dynamic-2026-12-07.ozP7Tb
+audit_out=$(mktemp -d "$g8/gpqa-choice-math-1p5.XXXXXX")
+model=/cfs/users/zhangjunyi/fp4-post-models/Qwen2.5-Math-1.5B
+reviews="$g8/direct-g8/downstream-bf16/qwen2.5-math-1p5/direct/step-0/attempt.q3kleC/reviews/Qwen2.5-Math-1.5B-bf16/gpqa_diamond_default.jsonl"
+CUDA_VISIBLE_DEVICES=2 python tools/probe_bf16_gpqa_choice.py --model "$model" --reviews "$reviews" \
+  --output "$audit_out/initial.jsonl" > "$audit_out/initial.log" 2>&1 &
+CUDA_VISIBLE_DEVICES=3 python tools/probe_bf16_gpqa_choice.py --model "$model" --reviews "$reviews" \
+  --checkpoint "$g8/direct-g8/qwen2.5-math-1p5/direct/checkpoint-20" \
+  --output "$audit_out/direct.jsonl" > "$audit_out/direct.log" 2>&1 &
+CUDA_VISIBLE_DEVICES=4 python tools/probe_bf16_gpqa_choice.py --model "$model" --reviews "$reviews" \
+  --checkpoint "$g8/dynamic-local-mean16-g8/qwen2.5-math-1p5/dynamic_local_mean_16/checkpoint-20" \
+  --output "$audit_out/dynamic.jsonl" > "$audit_out/dynamic.log" 2>&1 &
+wait
+```
+
 ## 下次接续
 
 1. **先汇总 G8 同口径短跑。** 在上述根目录查看 `direct-g8/` 与 `dynamic-local-mean16-g8/` 的退出码和两份 CSV。只在两组各有 20 步及最终 checkpoint 时比较末五步 reward、最高单步、有效组、对齐 TIM 和耗时，逐模型标记重试及输出截断异常。各模型 `training_arguments.json` 应核对 `num_generations=8`、`generation_batch_size=128` 和 `gradient_accumulation_steps`。旧 G4 的训练结果和本页前半的冻结 step 0 数值单列。
