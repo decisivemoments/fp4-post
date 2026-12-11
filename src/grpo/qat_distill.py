@@ -7,6 +7,8 @@ import sys
 import json
 import copy
 import re
+import time
+import tempfile
 from dataclasses import dataclass, field
 from itertools import islice
 from pathlib import Path
@@ -18,6 +20,7 @@ import torch.nn.functional as F
 from torch.utils.data import DataLoader
 from accelerate import Accelerator
 from accelerate.logging import get_logger
+from accelerate.utils import set_seed
 from datasets import load_dataset
 from transformers import (
     AutoModelForCausalLM,
@@ -32,13 +35,17 @@ from trl import (
     TrlParser,
     get_dataset,
 )
-from torch.utils.tensorboard import SummaryWriter
+try:
+    from torch.utils.tensorboard import SummaryWriter
+except ModuleNotFoundError:
+    SummaryWriter = None
 
 SRC_ROOT = Path(__file__).resolve().parents[1]
 if str(SRC_ROOT) not in sys.path:
     sys.path.insert(0, str(SRC_ROOT))
 
 from Metis.Metis import BitLinear
+from rollout_cuda_graph import generate_with_cuda_graph
 from grpo import (   # 复用 grpo.py 里已有的工具函数
     MetisArgs,
     replace_model_with_metis,
@@ -81,6 +88,10 @@ class QATScriptArguments(ScriptArguments):
         default=-1,
         metadata={"help": "最大 optimizer step 数；>0 时优先于 num_train_epochs 提前停止。"}
     )
+    seed: int = field(default=42, metadata={'help': 'Training and teacher sampling seed.'})
+    keep_teacher_on_device: bool = field(
+        default=False, metadata={'help': 'Keep the frozen teacher on the device between batches.'}
+    )
     per_device_train_batch_size: int = field(
         default=1,
         metadata={"help": "每卡 batch size（prompt 数）。"}
@@ -111,9 +122,14 @@ class QATScriptArguments(ScriptArguments):
         default=None,
         metadata={"help": "TensorBoard 日志目录；不传时使用 output_dir/runs。"}
     )
+    require_tensorboard: bool = field(default=False, metadata={"help": "Fail early if TensorBoard cannot be imported."})
+    teacher_cuda_graph: bool = field(default=False, metadata={"help": "Capture the BF16 teacher's single-token Qwen decode."})
     save_steps: int = field(
         default=100,
         metadata={"help": "每隔多少步保存一次 checkpoint。"}
+    )
+    checkpoint_steps: str = field(
+        default='', metadata={'help': 'Comma-separated optimizer steps to save instead of a fixed interval.'}
     )
     logging_steps: int = field(
         default=10,
@@ -150,6 +166,8 @@ class QATScriptArguments(ScriptArguments):
         default=True,
         metadata={"help": "Whether Metis applies low-rank/residual quantization to backward output gradients."}
     )
+    metis_qdq_bf16_backward: bool = field(default=False)
+    teacher_cache_dir: Optional[str] = field(default=None)
     metis_forward_svd_rank: int = field(
         default=64,
         metadata={"help": "Metis forward weight low-rank rank. Use 0 with forward SVD disabled for direct FP4."}
@@ -209,7 +227,7 @@ class QATCollator:
         # 判断是否为对话格式
         is_conv = isinstance(prompts[0], list)
 
-        if is_conv:
+        if is_conv and self.tokenizer.chat_template:
             encoded = self.tokenizer.apply_chat_template(
                 prompts,
                 add_generation_prompt=True,
@@ -222,6 +240,8 @@ class QATCollator:
                 return_dict=True,
             )
         else:
+            if is_conv:
+                prompts = [format_plain_prompt(messages) for messages in prompts]
             encoded = self.tokenizer(
                 prompts,
                 padding=True,
@@ -229,12 +249,17 @@ class QATCollator:
                 truncation=True,
                 max_length=self.max_prompt_length,
                 return_tensors="pt",
+                add_special_tokens=not is_conv,
             )
 
         return {
             "input_ids":      encoded["input_ids"],       # (B, S_p)
             "attention_mask": encoded["attention_mask"],  # (B, S_p)
         }
+
+
+def format_plain_prompt(messages):
+    return "\n\n".join(message["content"] for message in messages)
 
 
 QAT_RESUME_STATE_NAME = "qat_resume_state.json"
@@ -429,7 +454,8 @@ def teacher_generate(
     input_ids:      torch.Tensor,   # (B, S_p)
     attention_mask: torch.Tensor,   # (B, S_p)
     num_responses:  int,
-    generation_config: GenerationConfig
+    generation_config: GenerationConfig,
+    graph_stats: Optional[dict] = None,
 ) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
     """
     用 teacher 对每个 prompt 生成 num_responses 条 response。
@@ -446,12 +472,26 @@ def teacher_generate(
     input_ids_rep      = input_ids.repeat_interleave(N, dim=0)       # (B*N, S_p)
     attention_mask_rep = attention_mask.repeat_interleave(N, dim=0)  # (B*N, S_p)
 
-    output = teacher_model.generate(
+    generate_kwargs = dict(
         input_ids=input_ids_rep,
         attention_mask=attention_mask_rep,
         generation_config=generation_config,
         return_dict_in_generate=False,   # 只要 sequences Tensor
-    )  # (B*N, S_p + S_r)
+    )
+    if graph_stats is not None and not graph_stats["disabled"]:
+        rng_state = torch.cuda.get_rng_state(input_ids.device)
+        try:
+            output = generate_with_cuda_graph(
+                teacher_model, teacher_model.generate, graph_stats=graph_stats, **generate_kwargs
+            )
+        except (RuntimeError, NotImplementedError) as error:
+            graph_stats["disabled"] = True
+            graph_stats["failure"] = f"{type(error).__name__}: {error}"
+        if graph_stats["disabled"]:
+            torch.cuda.set_rng_state(rng_state, input_ids.device)
+            output = teacher_model.generate(**generate_kwargs)
+    else:
+        output = teacher_model.generate(**generate_kwargs)
 
     response_ids_full = output[:, S_p:]   # (B*N, S_r)
 
@@ -481,12 +521,21 @@ def teacher_generate(
 
 def main(args: QATScriptArguments, model_args: ModelConfig, dataset_args: DatasetMixtureConfig):
 
+    if args.require_tensorboard and SummaryWriter is None:
+        raise RuntimeError("TensorBoard is required for this run. Install it in the experiment environment.")
     accelerator = Accelerator(
         gradient_accumulation_steps=args.gradient_accumulation_steps,
         mixed_precision="bf16",
         step_scheduler_with_optimizer=False,
     )
     accumulation = args.gradient_accumulation_steps
+    checkpoint_steps = {int(step) for step in args.checkpoint_steps.split(',')} if args.checkpoint_steps else set()
+    if any(step <= 0 for step in checkpoint_steps) or (not checkpoint_steps and args.save_steps <= 0):
+        raise ValueError('QAT checkpoint steps and save interval must be positive.')
+    set_seed(args.seed)
+    if args.teacher_cache_dir and args.kl_top_k <= 0:
+        raise ValueError("The shared teacher cache requires a positive kl_top_k.")
+
     if accumulation < 1 or args.per_device_train_batch_size < 1:
         raise ValueError("QAT batch size and gradient accumulation must be positive.")
 
@@ -529,6 +578,14 @@ def main(args: QATScriptArguments, model_args: ModelConfig, dataset_args: Datase
         device_map="cpu", 
     )
     teacher_model.eval()
+    teacher_graph_stats = None
+    if args.teacher_cuda_graph:
+        if teacher_model.config.model_type not in {"qwen2", "qwen3"} or accelerator.device.type != "cuda":
+            raise ValueError("Teacher CUDA Graph requires a Qwen2 or Qwen3 teacher on a CUDA-compatible device.")
+        teacher_graph_stats = {"replays": 0, "disabled": False, "failure": None}
+    accelerator.print(f"Teacher CUDA Graph={args.teacher_cuda_graph}")
+    if args.keep_teacher_on_device:
+        teacher_model.to(accelerator.device)
     for p in teacher_model.parameters():
         p.requires_grad_(False)
 
@@ -553,6 +610,9 @@ def main(args: QATScriptArguments, model_args: ModelConfig, dataset_args: Datase
             cache_quantized_weight=args.metis_cache_quantized_weight,
             compile_qdq=args.metis_compile_qdq,
         )
+        if args.metis_qdq_bf16_backward and args.metis_enable_backward_svd:
+            raise ValueError("BF16 backward and backward residual quantization are mutually exclusive.")
+        metis_args.qdq_bf16_backward = args.metis_qdq_bf16_backward
         student_model = replace_model_with_metis(student_model, metis_args)
 
     if resume_checkpoint is not None and not resume_has_accelerator_state:
@@ -590,6 +650,7 @@ def main(args: QATScriptArguments, model_args: ModelConfig, dataset_args: Datase
         train_dataset,
         batch_size=args.per_device_train_batch_size,
         shuffle=True,
+        generator=torch.Generator().manual_seed(args.seed) if args.teacher_cache_dir else None,
         collate_fn=collator,
         drop_last=True,
     )
@@ -601,10 +662,12 @@ def main(args: QATScriptArguments, model_args: ModelConfig, dataset_args: Datase
         weight_decay=0.01,
     )
     
-    if accelerator.is_main_process:
+    if accelerator.is_main_process and SummaryWriter is not None:
         writer = SummaryWriter(log_dir=args.tensorboard_log_dir or f"{args.output_dir}/runs")
     else:
         writer = None
+        if accelerator.is_main_process:
+            accelerator.print("TensorBoard unavailable. QAT progress is recorded in the training log.")
 
     # Accelerate shards whole microbatches across ranks. Use only complete
     # global accumulation windows so the last update has the same batch size.
@@ -664,6 +727,12 @@ def main(args: QATScriptArguments, model_args: ModelConfig, dataset_args: Datase
     running_loss = 0.0
     logged_microbatches = 0
 
+    response_tokens = torch.zeros((), device=accelerator.device, dtype=torch.long)
+    cumulative_tokens = 0
+    started = time.monotonic()
+    previous_step_at = started
+    initial_step = global_step
+
     for epoch in range(start_epoch, args.num_train_epochs):
         student_model.train()
 
@@ -686,48 +755,90 @@ def main(args: QATScriptArguments, model_args: ModelConfig, dataset_args: Datase
             input_ids      = batch["input_ids"]
             attention_mask = batch["attention_mask"]
 
-            # ── Step 1: Teacher 生成 response ─────
-            with torch.no_grad():
-                teacher_model.to(accelerator.device)
-                prompt_ids_rep, response_ids, response_mask = teacher_generate(
-                    teacher_model=teacher_model,
-                    input_ids=input_ids,
-                    attention_mask=attention_mask,
-                    num_responses=args.num_responses_per_prompt,
-                    generation_config=generation_config,
+            # Both short QAD jobs use the first complete teacher batch published for each rank.
+            cache_path = None
+            if args.teacher_cache_dir:
+                cache_path = Path(args.teacher_cache_dir) / f"e{epoch}-b{step}-r{accelerator.process_index}.pt"
+            if cache_path is None or not cache_path.is_file():
+                with torch.no_grad():
+                    if not args.keep_teacher_on_device:
+                        teacher_model.to(accelerator.device)
+                    previous_replays = teacher_graph_stats["replays"] if teacher_graph_stats is not None else 0
+                    decode_start = time.perf_counter()
+                    prompt_ids_rep, response_ids, response_mask = teacher_generate(
+                        teacher_model=teacher_model,
+                        input_ids=input_ids,
+                        attention_mask=attention_mask,
+                        num_responses=args.num_responses_per_prompt,
+                        generation_config=generation_config,
+                        graph_stats=teacher_graph_stats,
+                    )
+                    if teacher_graph_stats is not None:
+                        if teacher_graph_stats["failure"] is not None:
+                            print(f"Teacher CUDA Graph fallback rank={accelerator.process_index}: {teacher_graph_stats['failure']}", flush=True)
+                            teacher_graph_stats["failure"] = None
+                        accelerator.print(
+                            f"Teacher decode batch={step + 1} seconds={time.perf_counter() - decode_start:.3f} "
+                            f"graph_replays={teacher_graph_stats['replays'] - previous_replays}"
+                        )
+
+                    S_p = prompt_ids_rep.shape[1]
+                    S_r     = response_ids.shape[1]
+
+                    full_ids = torch.cat([prompt_ids_rep, response_ids], dim=1)
+                    full_mask = torch.cat([
+                        attention_mask.repeat_interleave(args.num_responses_per_prompt, dim=0),
+                        response_mask,
+                    ], dim=1)
+
+                    # Teacher full-forward
+                    teacher_out = teacher_model(input_ids=full_ids, attention_mask=full_mask)
+                    teacher_logits_full = teacher_out.logits[:, S_p - 1 : S_p + S_r - 1, :]  # (B*N, S_r, V)
+
+                    # ── 根据 top_k 决定保存全量还是 top-k ──
+                    if top_k > 0:
+                        # 只保存 top-k 的 logits 和 indices
+                        teacher_topk_logits, teacher_topk_indices = teacher_logits_full.topk(
+                            top_k, dim=-1
+                        )  # (B*N, S_r, K), (B*N, S_r, K)
+                        teacher_topk_logits = teacher_topk_logits.clone()
+                        teacher_topk_indices = teacher_topk_indices.clone()
+                        teacher_logits_full = None  # 不保存全量
+                    else:
+                        # 保存全量 logits
+                        teacher_logits_full = teacher_logits_full.detach().clone()
+                        teacher_topk_logits = None
+                        teacher_topk_indices = None
+
+                    if not args.keep_teacher_on_device:
+                        teacher_model.to("cpu")
+                    del teacher_out
+                    if not args.keep_teacher_on_device:
+                        torch.cuda.empty_cache()
+                if cache_path is not None:
+                    tensors = (full_ids, full_mask, response_mask, teacher_topk_logits, teacher_topk_indices)
+                    with tempfile.NamedTemporaryFile(dir=cache_path.parent, delete=False) as temporary:
+                        temporary_path = Path(temporary.name)
+                    try:
+                        torch.save(tuple(t.cpu() for t in tensors), temporary_path)
+                        try:
+                            os.link(temporary_path, cache_path)
+                        except FileExistsError:
+                            pass
+                    finally:
+                        temporary_path.unlink()
+
+            if cache_path is not None:
+                cached = torch.load(cache_path, map_location="cpu", weights_only=True)
+                full_ids, full_mask, response_mask, teacher_topk_logits, teacher_topk_indices = (
+                    tensor.to(input_ids.device) for tensor in cached
                 )
-
-                BN, S_p = prompt_ids_rep.shape
-                S_r     = response_ids.shape[1]
-
-                full_ids = torch.cat([prompt_ids_rep, response_ids], dim=1)
-                full_mask = torch.cat([
-                    torch.ones(BN, S_p, dtype=torch.long, device=full_ids.device),
-                    response_mask,
-                ], dim=1)
-
-                # Teacher full-forward
-                teacher_out = teacher_model(input_ids=full_ids, attention_mask=full_mask)
-                teacher_logits_full = teacher_out.logits[:, S_p - 1 : S_p + S_r - 1, :]  # (B*N, S_r, V)
-                
-                # ── 根据 top_k 决定保存全量还是 top-k ──
-                if top_k > 0:
-                    # 只保存 top-k 的 logits 和 indices
-                    teacher_topk_logits, teacher_topk_indices = teacher_logits_full.topk(
-                        top_k, dim=-1
-                    )  # (B*N, S_r, K), (B*N, S_r, K)
-                    teacher_topk_logits = teacher_topk_logits.clone()
-                    teacher_topk_indices = teacher_topk_indices.clone()
-                    teacher_logits_full = None  # 不保存全量
-                else:
-                    # 保存全量 logits
-                    teacher_logits_full = teacher_logits_full.detach().clone()
-                    teacher_topk_logits = None
-                    teacher_topk_indices = None
-                
-                teacher_model.to("cpu")
-                del teacher_out
-                torch.cuda.empty_cache()
+                S_p = input_ids.shape[1]
+                S_r = response_mask.shape[1]
+                expected_ids = input_ids.repeat_interleave(args.num_responses_per_prompt, dim=0)
+                expected_mask = attention_mask.repeat_interleave(args.num_responses_per_prompt, dim=0)
+                if not torch.equal(full_ids[:, :S_p], expected_ids) or not torch.equal(full_mask[:, :S_p], expected_mask):
+                    raise RuntimeError(f"Teacher cache prompt mismatch: {cache_path}")
 
             # ── Step 2: Student full-forward ──────
             with accelerator.accumulate(student_model):
@@ -764,13 +875,25 @@ def main(args: QATScriptArguments, model_args: ModelConfig, dataset_args: Datase
             # ── 日志 & 保存 ───────────────────────
             running_loss += loss.detach().item()
             logged_microbatches += 1
+            response_tokens += response_mask.sum()
 
             if accelerator.sync_gradients:
                 global_step += 1
+                cumulative_tokens += accelerator.reduce(response_tokens, reduction='sum').item()
+                response_tokens.zero_()
                 lr_now   = scheduler.get_last_lr()[0]
+                now = time.monotonic()
+                elapsed = now - started
+                step_seconds = now - previous_step_at
+                previous_step_at = now
+                eta_seconds = elapsed * (total_steps - global_step) / (global_step - initial_step)
                 if writer is not None:
                     writer.add_scalar('train/loss', running_loss / logged_microbatches, global_step)
                     writer.add_scalar('train/learning_rate', lr_now, global_step)
+                    writer.add_scalar('train/supervised_tokens_this_run', cumulative_tokens, global_step)
+                    writer.add_scalar('time/step_seconds', step_seconds, global_step)
+                    writer.add_scalar('time/elapsed_seconds', elapsed, global_step)
+                    writer.add_scalar('time/eta_seconds', eta_seconds, global_step)
                 pbar.set_postfix({
                     "loss": f"{running_loss / logged_microbatches:.4f}",
                     "lr": f"{lr_now:.2e}",
@@ -781,12 +904,17 @@ def main(args: QATScriptArguments, model_args: ModelConfig, dataset_args: Datase
                     avg_loss = running_loss / logged_microbatches
                     accelerator.print(
                         f"[epoch {epoch+1} | step {global_step}/{total_steps}] "
-                        f"loss={avg_loss:.4f}  lr={lr_now:.2e}"
+                        f"loss={avg_loss:.4f}  lr={lr_now:.2e}  "
+                        f"supervised_tokens_this_run={cumulative_tokens}  elapsed_s={elapsed:.1f}  "
+                        f"step_s={step_seconds:.1f}  eta_s={eta_seconds:.1f}"
                     )
                     running_loss = 0.0
                     logged_microbatches = 0
 
-                if global_step % args.save_steps == 0:
+                should_save = global_step in checkpoint_steps if checkpoint_steps else global_step % args.save_steps == 0
+                if should_save:
+                    if writer is not None:
+                        writer.flush()
                     save_path = os.path.join(args.output_dir, f"checkpoint-{global_step}")
                     save_qat_checkpoint(
                         accelerator=accelerator,

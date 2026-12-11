@@ -47,6 +47,7 @@ class LinearLowbitFunction(torch.autograd.Function):
     q_backward_input = Cast2Fp4e2m1
     q_backward_weight = Cast2Fp4e2m1
     q_backward_outputgrad = Cast2Fp4e2m1
+    qdq_bf16_backward = False
     
     enable_nv_recipe = False
     # Cache the small, block-local Hadamard matrices.  These are reused by all
@@ -446,6 +447,15 @@ class LinearLowbitFunction(torch.autograd.Function):
     def backward(ctx, grad_output: torch.Tensor):
         input_, weight, bias = ctx.saved_tensors
 
+        if LinearLowbitFunction.qdq_bf16_backward:
+            grad = grad_output.to(torch.bfloat16)
+            grad_flat = grad.reshape(-1, grad.shape[-1])
+            input_flat = input_.reshape(-1, input_.shape[-1]).to(torch.bfloat16)
+            grad_input = torch.matmul(grad, weight.to(torch.bfloat16))
+            grad_weight = torch.matmul(grad_flat.T, input_flat).float()
+            grad_bias = grad.sum(dim=(0, 1), dtype=torch.float32) if bias is not None else None
+            return grad_input, grad_weight, grad_bias, None, None
+
         # input_ = LinearLowbitFunction.q_backward_input.quant(input_, input_scalar)
         # weight = LinearLowbitFunction.q_backward_weight.quant(weight, weight_scalar)
         # input_ = LinearLowbitFunction.q_backward_input.rquant(input_, input_scalar)
@@ -712,6 +722,7 @@ class BitLinear(nn.Module):
         LinearLowbitFunction.q_backward_input = quant_func[args.q_backward_input]
         LinearLowbitFunction.q_backward_weight = quant_func[args.q_backward_weight]
         LinearLowbitFunction.q_backward_outputgrad = quant_func[args.q_backward_outputgrad]
+        LinearLowbitFunction.qdq_bf16_backward = getattr(args, "qdq_bf16_backward", False)
 
         LinearLowbitFunction.enable_backward_svd = args.enable_backward_svd
         LinearLowbitFunction.backward_lowrank_svd = args.backward_lowrank_svd

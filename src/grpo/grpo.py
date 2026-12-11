@@ -23,7 +23,7 @@
 
 import argparse
 from collections import defaultdict
-from hashlib import file_digest
+from hashlib import sha256
 import importlib
 import os
 import sys
@@ -781,8 +781,11 @@ def main(script_args, training_args, model_args, dataset_args):
             calibration = Path(script_args.metis_native_calibration)
             saved = torch.load(calibration, map_location="cpu", weights_only=True)
             set_native_fixed_profile(model, saved["profiles"], script_args.metis_native_fixed_mode)
+            checksum = sha256()
             with calibration.open("rb") as handle:
-                digest = file_digest(handle, "sha256").hexdigest()
+                for chunk in iter(lambda: handle.read(1024 * 1024), b""):
+                    checksum.update(chunk)
+            digest = checksum.hexdigest()
             print(f"Native FP4 calibration: mode={script_args.metis_native_fixed_mode} "
                   f"path={calibration} sha256={digest}")
 

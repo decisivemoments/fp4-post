@@ -27,7 +27,7 @@ def _compatible_input(captured, current):
     return type(captured) is type(current) and captured == current
 
 
-def generate_with_cuda_graph(model, generate, *args, **kwargs):
+def generate_with_cuda_graph(model, generate, *args, graph_stats=None, **kwargs):
     """Capture once per generation call, after prefill has initialized the KV cache."""
     original_forward = model.forward
     prefilled = False
@@ -79,6 +79,8 @@ def generate_with_cuda_graph(model, generate, *args, **kwargs):
                 if isinstance(target, torch.Tensor):
                     target.copy_(value)
         graph.replay()
+        if graph_stats is not None:
+            graph_stats["replays"] += 1
         return output
 
     static_leaves = static_spec = output = None

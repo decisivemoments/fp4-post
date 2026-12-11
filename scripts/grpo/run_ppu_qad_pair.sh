@@ -1,0 +1,72 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+workspace=${1:?Pass the shared workspace}
+root=${2:?Pass the new experiment directory relative to fp4-post}
+incumbent=${3:?Pass the current model on this instance}
+mode=${4:?Pass direct_g16 or mean_g4}
+case "$mode" in
+    direct_g16) bf16=true; mean=false ;;
+    mean_g4) bf16=false; mean=true ;;
+    *) exit 2 ;;
+esac
+
+cd "$workspace/fp4-post"
+root=$(realpath "$root")
+reference=$(realpath outputs/grpo/ppu-qad-qwen3-0p6-2026-12-11)
+node=$(hostname)
+legacy="outputs/grpo/ppu-qad-models-2026-12-11/queue-$node.log"
+run="$root/$mode"
+code="$root/code"
+model=${QAD_BASE_MODEL:-"$workspace/Qwen3-0.6B"}
+test -n "${TMUX:-}"
+mkdir "$run"
+exec >> "$run/queue.log" 2>&1
+log() { printf '%s node=%s mode=%s %s\n' "$(date -Is)" "$node" "$mode" "$*"; }
+trap 'status=$?; log "queue-exit status=$status"' EXIT
+log "waiting-for=$incumbent"
+until awk -v model="$incumbent" '$3 == model && ($4 == "finished" || $4 == "failed") { ended=1 }
+    END { exit !ended }' "$legacy" && ppu-smi | awk '/Processes:/ { found=1 }
+    found && $2 ~ /^[0-9]+$/ { busy=1 } END { exit !(found && !busy) }'; do
+    sleep 10
+done
+log "incumbent-ended-and-ppu-idle"
+
+cd "$workspace"
+source runtime/activate-fp4-ppu.sh
+cd fp4-post
+export PYTHONPATH="$code/src:$PWD/src:$PWD/src/grpo:$reference/dependencies/tb-python:/tmp/fp4-qad-20261211-deps${PYTHONPATH:+:$PYTHONPATH}"
+export OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 HF_HUB_OFFLINE=1 TOKENIZERS_PARALLELISM=false
+export CUDA_VISIBLE_DEVICES=0,1,2,3,4,5,6,7
+export TRITON_CACHE_DIR="/tmp/fp4-qad-pair-triton-$node"
+
+train() {
+    local phase=$1 steps=$2 length=$3 saves=$4 cache=$5
+    local out="$run/$phase" status=0 start=$SECONDS
+    mkdir "$out"
+    local -a command=(python -m accelerate.commands.launch --config_file configs/grpo/multi_gpu_ds.yaml
+        --num_processes 8 --main_process_port 29652
+        --deepspeed_config_file configs/grpo/ds_config_zero2_no_offload.json "$code/src/grpo/qat_distill.py"
+        --model_name_or_path "$model" --attn_implementation sdpa --dataset_name "$reference/data"
+        --dataset_train_split train --output_dir "$out" --max_steps "$steps" --checkpoint_steps "$saves"
+        --per_device_train_batch_size 4 --gradient_accumulation_steps 1 --max_prompt_length 1024
+        --max_new_tokens "$length" --logging_steps 1 --kl_top_k 100 --seed 42
+        --keep_teacher_on_device true --require_tensorboard true --teacher_cache_dir "$cache"
+        --teacher_cuda_graph "${QAD_TEACHER_CUDA_GRAPH:-true}"
+        --use_metis true --metis_mode mean --metis_enable_forward_svd false --metis_forward_svd_rank 0
+        --metis_enable_activation_svd "$mean" --metis_enable_backward_svd "$mean"
+        --metis_qdq_bf16_backward "$bf16" --metis_cache_quantized_weight true)
+    printf '%q ' "${command[@]}" > "$out/command.sh"
+    printf '\n' >> "$out/command.sh"
+    log "stage=$phase start steps=$steps"
+    "${command[@]}" > "$out/run.log" 2>&1 || status=$?
+    printf 'wall_seconds=%s\nexit_status=%s\n' "$((SECONDS - start))" "$status" > "$out/.walltime.tmp"
+    mv "$out/.walltime.tmp" "$out/walltime.txt"
+    log "stage=$phase exit_status=$status"
+    return "$status"
+}
+
+train smoke 2 128 2 "$root/teacher-smoke"
+test -s "$run/smoke/checkpoint-2/qat_resume_state.json"
+train top100 100 1024 10,25,50,100 "$root/teacher-short"
+test -s "$run/top100/checkpoint-100/qat_resume_state.json"
