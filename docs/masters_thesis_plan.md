@@ -54,6 +54,8 @@
 
 110 的 `~/czdata/qat/` 有历史 `train/loss` 事件。Qwen2.5-Math-1.5B 的旧 `full` 蒸馏使用 W-SVD，激活和反向输出梯度均开启均值残差量化。其日志步 0–9、30–59、60–99、100–199 和末 100 步的损失均值分别是 0.0873、0.0576、0.0445、0.0363 和 0.0299。旧 Direct 对应均值约为 0.0661、0.0612、0.0626、0.0606 和 0.0611，且有重复步号。旧 `full` 与 Direct 的差异同时包含权重、激活和反向处理。归档中已解包的 QAT 权重以 `final` 或 `final-merged` 保存。历史曲线用于确定观察窗口，并提供均值补偿可能改变蒸馏预算的假设。短蒸馏是否有效由新快照的独立 rollout 评测决定。 [旧配方定义](fp4_grpo_experiments.md#individual-runs)
 
+重新读取 `qwen2_5_math_1_5b_base/full/qat_script_arguments.json` 和事件文件后确认，旧 Full 每卡 microbatch 为 32，梯度累积 2，DeepMath-103K train 跑一轮，使用 Top-100 KL，学习率 `1e-6`，激活和梯度均值及 rank 64 W-SVD 都开启。主事件带 764 个 loss 点，日志步 75–99 的均值为 0.0426，第 99 个日志步的学习率仍约 `9.82e-7`。同年代源码用 dataloader 的 microbatch 下标写 TensorBoard，当前 PPU 配对按 optimizer 更新记录。旧归档未记录卡数或实际监督 token，也未保存代码版本，旧事件步到优化器更新的换算以当时源码为依据。当前 Qwen3-0.6B 配对为 8 卡、每卡 microbatch 4、累积 1、每步 32 prompts，100 步累计 3,276,800 监督回答 token，学习率在 step 100 降为 0。旧历史曲线和当前曲线的横轴及学习率阶段需分别标注。 [历史日志实现](https://github.com/decisivemoments/fp4-post/blob/1ce5313/src/grpo/qat_distill.py#L517) · [当前百步口径](ppu_qwen3_qad_budget.md#首轮百步训练结果)
+
 ### 4.2 候选模型与晋级条件
 
 每个进入 QAD 的模型使用自己的原始 BF16 checkpoint 做冻结教师，同一 checkpoint 初始化量化学生。下表的顺序是预算优先级。基础版、通用版及不同发布版本分别核验仓库 ID、revision、权重和模板。当前 PPU 共享盘已经记录的三个目录是 `Qwen3-0.6B`、`Qwen3-1.7B` 和 `Qwen3-4B-Instruct-2507`。 [PPU 资产清单](inspire_ppu_workspace.md#共享盘路径)

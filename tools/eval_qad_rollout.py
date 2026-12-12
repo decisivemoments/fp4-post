@@ -48,16 +48,70 @@ def normalized_gold(answer, parse):
     return stripped
 
 
+def load_evaluation_model(model_path, mode, checkpoint=None):
+    import torch
+    from safetensors.torch import load_file
+    from transformers import AutoModelForCausalLM
+    from transformers.modeling_utils import load_sharded_checkpoint
+    from grpo import MetisArgs, replace_model_with_metis
+
+    model = AutoModelForCausalLM.from_pretrained(
+        model_path, local_files_only=True, torch_dtype=torch.bfloat16, attn_implementation="sdpa",
+    )
+    if mode != "bf16":
+        split_weights = mode == "svd_mean_qdq"
+        model = replace_model_with_metis(model, MetisArgs(
+            native_fp4=False, enable_forward_svd=split_weights, forward_svd_rank=64 if split_weights else 0,
+            enable_activation_svd=mode != "direct_qdq", enable_backward_svd=False, cache_quantized_weight=True,
+        ))
+    if checkpoint:
+        single = checkpoint / "model.safetensors"
+        if single.is_file():
+            incompatible = model.load_state_dict(load_file(single), strict=False)
+        else:
+            incompatible = load_sharded_checkpoint(model, checkpoint, strict=False, prefer_safe=True)
+        tied = model.get_input_embeddings().weight is model.get_output_embeddings().weight
+        missing = set(incompatible.missing_keys)
+        if tied:
+            missing.discard("lm_head.weight")
+        if missing or incompatible.unexpected_keys:
+            raise ValueError(f"Checkpoint mismatch: missing={sorted(missing)}, unexpected={incompatible.unexpected_keys}")
+    if mode == "svd_mean_qdq":
+        from Metis.Metis import BitLinear
+
+        for layer in model.modules():
+            if isinstance(layer, BitLinear) and layer.is_svd_quant:
+                # Generation runs without the BF16 autocast used during QAD training.
+                layer.ulinear.to(dtype=layer.compute_dtype)
+    return model.cuda().eval()
+
+
+def encode_prompts(tokenizer, rows, device):
+    from qat_distill import format_plain_prompt
+
+    prompts = [row["prompt"] for row in rows]
+    if isinstance(prompts[0], list):
+        if tokenizer.chat_template:
+            prompts = tokenizer.apply_chat_template(prompts, tokenize=False, add_generation_prompt=True)
+        else:
+            prompts = [format_plain_prompt(messages) for messages in prompts]
+    return tokenizer(prompts, padding=True, return_tensors="pt", add_special_tokens=False).to(device)
+
+
+def reset_mean_cache(layers):
+    for layer in layers:
+        layer.mean_cache.clear()
+        if layer.activation_group is not None:
+            layer.activation_group["mean_cache"].clear()
+
+
 def evaluate(args):
     import pyarrow.parquet as pq
     import torch
     from math_verify import parse
-    from safetensors.torch import load_file
-    from transformers import AutoModelForCausalLM, AutoTokenizer, GenerationConfig
-    from transformers.modeling_utils import load_sharded_checkpoint
-
-    from grpo import MetisArgs, custom_accuracy_reward, replace_model_with_metis
-    from qat_distill import format_plain_prompt
+    from transformers import AutoTokenizer, GenerationConfig
+    from grpo import custom_accuracy_reward
+    from Metis.Metis import BitLinear
     from rollout_repair_rules import response_signals
 
     rank = int(os.environ.get("LOCAL_RANK", "0"))
@@ -69,27 +123,10 @@ def evaluate(args):
     tokenizer = AutoTokenizer.from_pretrained(args.model, local_files_only=True, padding_side="left")
     if tokenizer.pad_token_id is None:
         tokenizer.pad_token_id = tokenizer.eos_token_id
-    model = AutoModelForCausalLM.from_pretrained(
-        args.model, local_files_only=True, torch_dtype=torch.bfloat16, attn_implementation="sdpa",
-    )
-    if args.mode == "direct_qdq":
-        model = replace_model_with_metis(model, MetisArgs(
-            native_fp4=False, enable_forward_svd=False, forward_svd_rank=0,
-            enable_activation_svd=False, enable_backward_svd=False, cache_quantized_weight=True,
-        ))
-    if args.checkpoint:
-        single = args.checkpoint / "model.safetensors"
-        if single.is_file():
-            incompatible = model.load_state_dict(load_file(single), strict=False)
-        else:
-            incompatible = load_sharded_checkpoint(model, args.checkpoint, strict=False, prefer_safe=True)
-        tied = model.get_input_embeddings().weight is model.get_output_embeddings().weight
-        missing = set(incompatible.missing_keys)
-        if tied:
-            missing.discard("lm_head.weight")
-        if missing or incompatible.unexpected_keys:
-            raise ValueError(f"Checkpoint mismatch: missing={sorted(missing)}, unexpected={incompatible.unexpected_keys}")
-    model.cuda().eval()
+    model = load_evaluation_model(args.model, args.mode, args.checkpoint)
+    mean_layers = [layer for layer in model.modules() if isinstance(layer, BitLinear)] if args.mode in (
+        "mean_qdq", "svd_mean_qdq",
+    ) else []
     eos = model.generation_config.eos_token_id
     eos_ids = {eos} if isinstance(eos, int) else set(eos or [])
     config = GenerationConfig(
@@ -102,14 +139,9 @@ def evaluate(args):
     print(f"rank={rank} ready mode={args.mode} prompts={len(my_rows)}", flush=True)
     with (args.output / f"rank-{rank}.jsonl").open("w") as handle, torch.no_grad():
         for batch_start in range(0, len(my_rows), args.batch):
+            reset_mean_cache(mean_layers)
             batch = my_rows[batch_start:batch_start + args.batch]
-            prompts = [row["prompt"] for row in batch]
-            if isinstance(prompts[0], list):
-                if tokenizer.chat_template:
-                    prompts = tokenizer.apply_chat_template(prompts, tokenize=False, add_generation_prompt=True)
-                else:
-                    prompts = [format_plain_prompt(messages) for messages in prompts]
-            encoded = tokenizer(prompts, padding=True, return_tensors="pt", add_special_tokens=False).to(model.device)
+            encoded = encode_prompts(tokenizer, batch, model.device)
             sequences = model.generate(**encoded, generation_config=config)
             tokens = sequences[:, encoded.input_ids.shape[1]:].tolist()
             contents = []
@@ -140,7 +172,10 @@ def evaluate(args):
 
 
 def summarize(output, prompts, generations):
-    rows = [json.loads(line) for path in sorted(output.glob("rank-*.jsonl")) for line in path.read_text().splitlines()]
+    rows = []
+    for path in sorted(output.glob("rank-*.jsonl")):
+        with path.open(encoding="utf-8", newline="\n") as handle:
+            rows.extend(json.loads(line) for line in handle)
     groups = {}
     for row in rows:
         group = groups.setdefault(row["id"], {})
@@ -175,7 +210,7 @@ def main():
     run.add_argument("--model", required=True)
     run.add_argument("--data", type=Path, required=True)
     run.add_argument("--output", type=Path, required=True)
-    run.add_argument("--mode", choices=("bf16", "direct_qdq"), required=True)
+    run.add_argument("--mode", choices=("bf16", "direct_qdq", "mean_qdq", "svd_mean_qdq"), required=True)
     run.add_argument("--checkpoint", type=Path)
     run.add_argument("--seed", type=int, default=42)
     run.add_argument("--limit", type=int, default=128)

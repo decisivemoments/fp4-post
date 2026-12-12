@@ -9,9 +9,11 @@ import copy
 import re
 import time
 import tempfile
+import math
 from dataclasses import dataclass, field
 from itertools import islice
 from pathlib import Path
+from types import MethodType
 from typing import Optional
 from tqdm import tqdm
 
@@ -53,6 +55,41 @@ from grpo import (   # 复用 grpo.py 里已有的工具函数
 )
 
 logger = get_logger(__name__)
+
+
+def use_fp32_zero2_norm(engine, compare):
+    """Keep ZeRO-2's gradient partitioning and calculate its L2 norm in FP32."""
+    from deepspeed.runtime.zero.stage_1_and_2 import (
+        DeepSpeedZeroOptimizer, dist, is_model_parallel_parameter,
+    )
+
+    zero_optimizer = engine.optimizer
+    if not isinstance(zero_optimizer, DeepSpeedZeroOptimizer) or zero_optimizer.cpu_offload:
+        raise RuntimeError("The PPU norm diagnostic requires ZeRO-2 without CPU offload.")
+    original = zero_optimizer.get_grad_norm_direct
+
+    def fp32_grad_norm(self, gradients, params, norm_type=2):
+        if norm_type != 2:
+            raise ValueError("The PPU gradient norm supports L2 only.")
+        norms = [
+            torch.linalg.vector_norm(gradient.detach(), dtype=torch.float32)
+            for gradient, param in zip(gradients, params)
+            if not getattr(param, "ds_pipe_replicated", False)
+            and (is_model_parallel_parameter(param) or self.model_parallel_rank == 0)
+        ]
+        total = torch.stack(norms).square().sum() if norms else torch.zeros((), device=self.device)
+        dist.all_reduce(total, op=dist.ReduceOp.SUM, group=self.dp_process_group)
+        self._model_parallel_all_reduce(tensor=total, op=dist.ReduceOp.SUM)
+        total = total.sqrt()
+        if compare:
+            baseline = original(gradients, params, norm_type)
+            if dist.get_rank() == 0:
+                print(f"QAD ZeRO-2 norm original={baseline.item():.8g} fp32={total.item():.8g}", flush=True)
+        if not torch.isfinite(total).item():
+            raise FloatingPointError("Nonfinite QAD reduced gradients before the ZeRO-2 update.")
+        return total
+
+    zero_optimizer.get_grad_norm_direct = MethodType(fp32_grad_norm, zero_optimizer)
 
 
 # ─────────────────────────────────────────────
@@ -168,6 +205,17 @@ class QATScriptArguments(ScriptArguments):
     )
     metis_qdq_bf16_backward: bool = field(default=False)
     teacher_cache_dir: Optional[str] = field(default=None)
+    teacher_cache_read_only: bool = field(default=False)
+    teacher_cache_rescore_full_vocab: bool = field(default=False)
+    teacher_cache_wait_seconds: int = field(default=900)
+    teacher_cache_source_microbatch: int = field(default=0)
+    resume_source_accumulation: int = field(default=0)
+    check_finite_updates: bool = field(default=False)
+    diagnostic_updates: int = field(default=0)
+    fp32_topk_kl: bool = field(default=False)
+    metis_fp32_forward_qdq: bool = field(default=False)
+    metis_fp32_backward_gemm: bool = field(default=False)
+    metis_trace_nonfinite_backward: bool = field(default=False)
     metis_forward_svd_rank: int = field(
         default=64,
         metadata={"help": "Metis forward weight low-rank rank. Use 0 with forward SVD disabled for direct FP4."}
@@ -408,17 +456,62 @@ def compute_kl_loss(
     # 温度补偿（标准蒸馏做法）
     return masked_kl * (T ** 2)
 
+class ChunkedFullVocabularyKL(torch.autograd.Function):
+    """Exact masked KL with FP32 probability math and bounded softmax temporaries."""
+
+    chunk_size = 512
+
+    @staticmethod
+    def forward(ctx, student, teacher, mask, temperature):
+        ctx.save_for_backward(student, teacher, mask)
+        ctx.temperature = temperature
+        total = torch.zeros((), dtype=torch.float32, device=student.device)
+        for sample in range(student.shape[0]):
+            for start in range(0, student.shape[1], ChunkedFullVocabularyKL.chunk_size):
+                part = slice(start, start + ChunkedFullVocabularyKL.chunk_size)
+                p = F.log_softmax(teacher[sample, part].float() / temperature, dim=-1)
+                q = F.log_softmax(student[sample, part].float() / temperature, dim=-1)
+                per_token = (p.exp() * (p - q)).sum(dim=-1)
+                total += torch.where(mask[sample, part].bool(), per_token, 0).sum()
+        return total * (temperature ** 2) / mask.sum().clamp_min(1)
+
+    @staticmethod
+    def backward(ctx, grad_output):
+        student, teacher, mask = ctx.saved_tensors
+        temperature = ctx.temperature
+        scale = grad_output.float() * temperature / mask.sum().clamp_min(1)
+        gradient = torch.empty_like(student, memory_format=torch.contiguous_format)
+        for sample in range(student.shape[0]):
+            for start in range(0, student.shape[1], ChunkedFullVocabularyKL.chunk_size):
+                part = slice(start, start + ChunkedFullVocabularyKL.chunk_size)
+                p = F.softmax(teacher[sample, part].float() / temperature, dim=-1)
+                q = F.softmax(student[sample, part].float() / temperature, dim=-1)
+                values = torch.where(mask[sample, part, None].bool(), q - p, 0)
+                gradient[sample, part] = values * scale
+        return gradient, None, None, None
+
+
 def compute_kl_loss_topk(
     student_logits: torch.Tensor,         # (B, S_r, V)
     teacher_topk_logits: torch.Tensor,    # (B, S_r, K) - 已经是 logits
     teacher_topk_indices: torch.Tensor,   # (B, S_r, K)
     response_mask: torch.Tensor,          # (B, S_r)
     temperature: float = 1.0,
+    fp32: bool = False,
 ) -> torch.Tensor:
     """
     使用预计算的 top-k logits 计算 KL 散度
     """
     T = temperature
+    if fp32:
+        valid = response_mask.bool().unsqueeze(-1)
+        teacher_masked = torch.where(valid, teacher_topk_logits.float(), 0.0)
+        student_topk = torch.gather(student_logits, dim=-1, index=teacher_topk_indices)
+        student_masked = torch.where(valid, student_topk.float(), 0.0)
+        teacher_logp = F.log_softmax(teacher_masked / T, dim=-1)
+        student_logp = F.log_softmax(student_masked / T, dim=-1)
+        per_token = (teacher_logp.exp() * (teacher_logp - student_logp)).sum(dim=-1)
+        return (per_token * response_mask).sum() / response_mask.sum().clamp(min=1) * (T ** 2)
     B, S_r, K = teacher_topk_logits.shape
     
     # 1. Teacher top-k 的概率分布
@@ -426,10 +519,10 @@ def compute_kl_loss_topk(
     
     # 2. 从 student 的全量 logits 中提取对应的 top-k 位置
     student_topk_logits = torch.gather(
-        student_logits / T,
+        student_logits,
         dim=-1,
         index=teacher_topk_indices
-    )  # (B, S_r, K)
+    ) / T  # (B, S_r, K)
     
     # 3. Student 在 top-k 上的 log softmax（近似）
     student_topk_log_probs = F.log_softmax(student_topk_logits, dim=-1)
@@ -533,8 +626,21 @@ def main(args: QATScriptArguments, model_args: ModelConfig, dataset_args: Datase
     if any(step <= 0 for step in checkpoint_steps) or (not checkpoint_steps and args.save_steps <= 0):
         raise ValueError('QAT checkpoint steps and save interval must be positive.')
     set_seed(args.seed)
-    if args.teacher_cache_dir and args.kl_top_k <= 0:
+    rescore_cached = args.teacher_cache_rescore_full_vocab
+    if rescore_cached and (not args.teacher_cache_read_only or args.kl_top_k > 0):
+        raise ValueError("Full-vocabulary rescoring requires a read-only teacher cache and nonpositive kl_top_k.")
+    if args.teacher_cache_dir and args.kl_top_k <= 0 and not rescore_cached:
         raise ValueError("The shared teacher cache requires a positive kl_top_k.")
+    if args.teacher_cache_read_only and (not args.teacher_cache_dir or args.teacher_cache_wait_seconds <= 0):
+        raise ValueError("A read-only teacher cache needs a directory and a positive wait timeout.")
+    microbatch = args.per_device_train_batch_size
+    source_microbatch = args.teacher_cache_source_microbatch or microbatch
+    if source_microbatch != microbatch and (
+        not args.teacher_cache_read_only or microbatch < 1 or source_microbatch % microbatch
+    ):
+        raise ValueError("Splitting a teacher cache requires a read-only directory and divisible microbatches.")
+    if args.diagnostic_updates < 0 or (args.diagnostic_updates and not args.check_finite_updates):
+        raise ValueError("Diagnostic updates require finite checks and a nonnegative step limit.")
 
     if accumulation < 1 or args.per_device_train_batch_size < 1:
         raise ValueError("QAT batch size and gradient accumulation must be positive.")
@@ -569,25 +675,29 @@ def main(args: QATScriptArguments, model_args: ModelConfig, dataset_args: Datase
         tokenizer.pad_token_id = tokenizer.eos_token_id
 
     # ── 加载 bf16 teacher（frozen） ────────────
-    accelerator.print("📦 Loading teacher model (bf16, frozen)...")
-    teacher_model = AutoModelForCausalLM.from_pretrained(
-        model_args.model_name_or_path,
-        torch_dtype=torch.bfloat16,
-        trust_remote_code=model_args.trust_remote_code,
-        attn_implementation=model_args.attn_implementation,
-        device_map="cpu", 
-    )
-    teacher_model.eval()
+    teacher_model = None
     teacher_graph_stats = None
-    if args.teacher_cuda_graph:
-        if teacher_model.config.model_type not in {"qwen2", "qwen3"} or accelerator.device.type != "cuda":
-            raise ValueError("Teacher CUDA Graph requires a Qwen2 or Qwen3 teacher on a CUDA-compatible device.")
-        teacher_graph_stats = {"replays": 0, "disabled": False, "failure": None}
-    accelerator.print(f"Teacher CUDA Graph={args.teacher_cuda_graph}")
-    if args.keep_teacher_on_device:
-        teacher_model.to(accelerator.device)
-    for p in teacher_model.parameters():
-        p.requires_grad_(False)
+    if args.teacher_cache_read_only:
+        accelerator.print(f"Teacher cache read-only: {args.teacher_cache_dir}")
+    if not args.teacher_cache_read_only or rescore_cached:
+        accelerator.print("📦 Loading teacher model (bf16, frozen)...")
+        teacher_model = AutoModelForCausalLM.from_pretrained(
+            model_args.model_name_or_path,
+            torch_dtype=torch.bfloat16,
+            trust_remote_code=model_args.trust_remote_code,
+            attn_implementation=model_args.attn_implementation,
+            device_map="cpu",
+        )
+        teacher_model.eval()
+        if args.teacher_cuda_graph and not rescore_cached:
+            if teacher_model.config.model_type not in {"qwen2", "qwen3"} or accelerator.device.type != "cuda":
+                raise ValueError("Teacher CUDA Graph requires a Qwen2 or Qwen3 teacher on a CUDA-compatible device.")
+            teacher_graph_stats = {"replays": 0, "disabled": False, "failure": None}
+        accelerator.print(f"Teacher CUDA Graph={args.teacher_cuda_graph}")
+        if args.keep_teacher_on_device:
+            teacher_model.to(accelerator.device)
+        for p in teacher_model.parameters():
+            p.requires_grad_(False)
 
     # ── 加载 fp4 student（Metis） ──────────────
     accelerator.print("📦 Loading student model (fp4 via Metis)...")
@@ -613,6 +723,9 @@ def main(args: QATScriptArguments, model_args: ModelConfig, dataset_args: Datase
         if args.metis_qdq_bf16_backward and args.metis_enable_backward_svd:
             raise ValueError("BF16 backward and backward residual quantization are mutually exclusive.")
         metis_args.qdq_bf16_backward = args.metis_qdq_bf16_backward
+        metis_args.fp32_forward_qdq = args.metis_fp32_forward_qdq
+        metis_args.fp32_backward_gemm = args.metis_fp32_backward_gemm
+        metis_args.trace_nonfinite_backward = args.metis_trace_nonfinite_backward
         student_model = replace_model_with_metis(student_model, metis_args)
 
     if resume_checkpoint is not None and not resume_has_accelerator_state:
@@ -689,9 +802,18 @@ def main(args: QATScriptArguments, model_args: ModelConfig, dataset_args: Datase
 
     # ── Accelerate 准备 ───────────────────────
 
+    monitored_parameters = []
+    if args.check_finite_updates:
+        projected = [(name, p) for name, p in student_model.named_parameters()
+                     if p.requires_grad and "q_proj" in name and name.endswith("weight")]
+        monitored_parameters = projected[::max(1, len(projected) // 4)]
+
     student_model, optimizer, train_dataloader, scheduler = accelerator.prepare(
         student_model, optimizer, train_dataloader, scheduler
     )
+    zero_norm = os.environ.get("QAD_PPU_FP32_ZERO2_NORM")
+    if zero_norm:
+        use_fp32_zero2_norm(student_model, compare=zero_norm == "compare")
     if accelerator.gradient_accumulation_steps != accumulation:
         raise ValueError("DeepSpeed changed QAT gradient accumulation. Set gradient_accumulation_steps to auto or match the QAT training argument.")
     accelerator.print(
@@ -708,6 +830,11 @@ def main(args: QATScriptArguments, model_args: ModelConfig, dataset_args: Datase
         global_step = int(resume_state.get("global_step", _checkpoint_step(resume_checkpoint)))
         start_epoch = int(resume_state.get("epoch", 0))
         skip_batches_in_epoch = int(resume_state.get("next_batch_in_epoch", 0))
+        if args.resume_source_accumulation:
+            updates_in_epoch, remainder = divmod(skip_batches_in_epoch, args.resume_source_accumulation)
+            if remainder:
+                raise ValueError("The checkpoint is not on an optimizer update boundary.")
+            skip_batches_in_epoch = updates_in_epoch * accumulation
         accelerator.print(
             f"🔁 Restored full QAT state: global_step={global_step}, "
             f"epoch={start_epoch}, skip_batches={skip_batches_in_epoch}"
@@ -757,8 +884,23 @@ def main(args: QATScriptArguments, model_args: ModelConfig, dataset_args: Datase
 
             # Both short QAD jobs use the first complete teacher batch published for each rank.
             cache_path = None
+            cache_rows = None
             if args.teacher_cache_dir:
-                cache_path = Path(args.teacher_cache_dir) / f"e{epoch}-b{step}-r{accelerator.process_index}.pt"
+                cache_step, cache_rank = step, accelerator.process_index
+                if source_microbatch != microbatch:
+                    start = (step * accelerator.num_processes + cache_rank) * microbatch
+                    source_batch, first_row = divmod(start, source_microbatch)
+                    cache_step, cache_rank = divmod(source_batch, accelerator.num_processes)
+                    responses = args.num_responses_per_prompt
+                    cache_rows = slice(first_row * responses, (first_row + microbatch) * responses)
+                cache_path = Path(args.teacher_cache_dir) / f"e{epoch}-b{cache_step}-r{cache_rank}.pt"
+            if args.teacher_cache_read_only and not cache_path.is_file():
+                accelerator.print(f"Waiting for teacher batch {epoch}:{step} in {args.teacher_cache_dir}")
+                deadline = time.monotonic() + args.teacher_cache_wait_seconds
+                while not cache_path.is_file():
+                    if time.monotonic() >= deadline:
+                        raise TimeoutError(f"Teacher did not publish {cache_path} before timeout.")
+                    time.sleep(2)
             if cache_path is None or not cache_path.is_file():
                 with torch.no_grad():
                     if not args.keep_teacher_on_device:
@@ -830,9 +972,16 @@ def main(args: QATScriptArguments, model_args: ModelConfig, dataset_args: Datase
 
             if cache_path is not None:
                 cached = torch.load(cache_path, map_location="cpu", weights_only=True)
-                full_ids, full_mask, response_mask, teacher_topk_logits, teacher_topk_indices = (
-                    tensor.to(input_ids.device) for tensor in cached
-                )
+                if cache_rows is not None:
+                    full_ids, full_mask, response_mask, scores, indices = (tensor[cache_rows] for tensor in cached)
+                    old_prompt_width = full_ids.shape[1] - response_mask.shape[1]
+                    drop_padding = old_prompt_width - input_ids.shape[1]
+                    if drop_padding < 0 or full_mask[:, :drop_padding].any().item():
+                        raise RuntimeError(f"Teacher cache has incompatible prompt padding: {cache_path}")
+                    cached = (full_ids[:, drop_padding:], full_mask[:, drop_padding:], response_mask, scores, indices)
+                full_ids, full_mask, response_mask = (tensor.to(input_ids.device) for tensor in cached[:3])
+                if not rescore_cached:
+                    teacher_topk_logits, teacher_topk_indices = (tensor.to(input_ids.device) for tensor in cached[3:])
                 S_p = input_ids.shape[1]
                 S_r = response_mask.shape[1]
                 expected_ids = input_ids.repeat_interleave(args.num_responses_per_prompt, dim=0)
@@ -840,10 +989,25 @@ def main(args: QATScriptArguments, model_args: ModelConfig, dataset_args: Datase
                 if not torch.equal(full_ids[:, :S_p], expected_ids) or not torch.equal(full_mask[:, :S_p], expected_mask):
                     raise RuntimeError(f"Teacher cache prompt mismatch: {cache_path}")
 
+            if rescore_cached:
+                with torch.no_grad():
+                    if not args.keep_teacher_on_device:
+                        teacher_model.to(accelerator.device)
+                    teacher_logits_full = teacher_model(
+                        input_ids=full_ids, attention_mask=full_mask, use_cache=False, logits_to_keep=S_r + 1,
+                    ).logits[:, :-1]
+                    if not args.keep_teacher_on_device:
+                        teacher_model.to("cpu")
+
             # ── Step 2: Student full-forward ──────
             with accelerator.accumulate(student_model):
-                student_out    = student_model(input_ids=full_ids, attention_mask=full_mask)
-                student_logits = student_out.logits[:, S_p - 1 : S_p + S_r - 1, :]
+                if rescore_cached:
+                    student_logits = student_model(
+                        input_ids=full_ids, attention_mask=full_mask, use_cache=False, logits_to_keep=S_r + 1,
+                    ).logits[:, :-1]
+                else:
+                    student_out = student_model(input_ids=full_ids, attention_mask=full_mask)
+                    student_logits = student_out.logits[:, S_p - 1 : S_p + S_r - 1, :]
                 
                 # ── 根据 top_k 选择 loss 函数 ──
                 if top_k > 0:
@@ -853,6 +1017,11 @@ def main(args: QATScriptArguments, model_args: ModelConfig, dataset_args: Datase
                         teacher_topk_indices=teacher_topk_indices,
                         response_mask=response_mask,
                         temperature=args.kl_temperature,
+                        fp32=args.fp32_topk_kl,
+                    )
+                elif rescore_cached:
+                    loss = ChunkedFullVocabularyKL.apply(
+                        student_logits, teacher_logits_full, response_mask, args.kl_temperature,
                     )
                 else:
                     loss = compute_kl_loss(
@@ -862,15 +1031,54 @@ def main(args: QATScriptArguments, model_args: ModelConfig, dataset_args: Datase
                         temperature=args.kl_temperature,
                     )
 
+                if args.check_finite_updates:
+                    bad_loss = accelerator.gather((~torch.isfinite(loss.detach())).int().reshape(1))
+                    if bad_loss.any().item():
+                        local = loss.detach().item()
+                        if not math.isfinite(local):
+                            student_scores = student_logits if top_k <= 0 else torch.gather(student_logits, dim=-1, index=teacher_topk_indices)
+                            teacher_scores = teacher_logits_full if top_k <= 0 else teacher_topk_logits
+                            print(f"Nonfinite QAD loss rank={accelerator.process_index} update={global_step + 1} "
+                                  f"microbatch={step} student_invalid={(~torch.isfinite(student_scores)).sum().item()} "
+                                  f"teacher_invalid={(~torch.isfinite(teacher_scores)).sum().item()} "
+                                  f"masked_student_invalid={((~torch.isfinite(student_scores)) & ~response_mask.bool().unsqueeze(-1)).sum().item()}",
+                                  flush=True)
+                        raise FloatingPointError(f"Nonfinite QAD loss before backward at update {global_step + 1}, microbatch {step}.")
+
                 accelerator.backward(loss)
+                if rescore_cached:
+                    del student_logits, teacher_logits_full
 
                 if accelerator.sync_gradients:
-                    accelerator.clip_grad_norm_(student_model.parameters(), args.max_grad_norm)
+                    grad_norm = accelerator.clip_grad_norm_(student_model.parameters(), args.max_grad_norm)
+                    if args.check_finite_updates:
+                        if grad_norm is None and hasattr(student_model, "get_global_grad_norm"):
+                            grad_norm = student_model.get_global_grad_norm()
+                        if grad_norm is None:
+                            raise RuntimeError("The training engine did not report a gradient norm.")
+                        grad_norm = float(grad_norm)
 
                 optimizer.step()
                 if accelerator.sync_gradients and not accelerator.optimizer_step_was_skipped:
                     scheduler.step()
                 optimizer.zero_grad()
+
+                if args.check_finite_updates and accelerator.sync_gradients:
+                    bad_weights = []
+                    for name, parameter in monitored_parameters:
+                        sample = parameter.detach().reshape(-1)[::max(1, parameter.numel() // 512)]
+                        if not torch.isfinite(sample).all().item():
+                            bad_weights.append(name)
+                    invalid_norm = not math.isfinite(grad_norm) or grad_norm < 0
+                    skipped = accelerator.optimizer_step_was_skipped
+                    bad_update = torch.tensor([int(invalid_norm or skipped or bool(bad_weights))], device=accelerator.device)
+                    flags = accelerator.gather(bad_update)
+                    accelerator.print(f"QAD health update={global_step + 1} grad_norm={grad_norm:.6g} nonfinite_ranks={int(flags.sum().item())}")
+                    if flags.any().item():
+                        if bad_update.item():
+                            print(f"Nonfinite QAD update rank={accelerator.process_index} grad_norm={grad_norm} "
+                                  f"optimizer_skipped={skipped} weights={bad_weights}", flush=True)
+                        raise FloatingPointError(f"Nonfinite QAD optimizer update {global_step + 1}.")
 
             # ── 日志 & 保存 ───────────────────────
             running_loss += loss.detach().item()
@@ -925,6 +1133,11 @@ def main(args: QATScriptArguments, model_args: ModelConfig, dataset_args: Datase
                         epoch=epoch,
                         next_batch_in_epoch=step + 1,
                     )
+                if args.diagnostic_updates and global_step - initial_step >= args.diagnostic_updates:
+                    if writer is not None:
+                        writer.close()
+                    accelerator.print(f"QAD diagnostic passed {args.diagnostic_updates} finite updates.")
+                    return
 
         skip_batches_in_epoch = 0
 

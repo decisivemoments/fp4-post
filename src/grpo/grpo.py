@@ -257,7 +257,9 @@ def set_native_fixed_profile(model, profiles, mode):
 class _DeepSpeedMetisWeightVersions(TrainerCallback):
     def on_optimizer_step(self, args, state, control, model=None, **kwargs):
         # ZeRO can update packed parameter storage without bumping each view's version.
-        torch.autograd.graph.increment_version(p for p in model.parameters() if p.requires_grad)
+        for parameter in model.parameters():
+            if parameter.requires_grad:
+                torch.autograd.graph.increment_version(parameter)
 
 
 logger = logging.get_logger(__name__)

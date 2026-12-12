@@ -48,6 +48,9 @@ class LinearLowbitFunction(torch.autograd.Function):
     q_backward_weight = Cast2Fp4e2m1
     q_backward_outputgrad = Cast2Fp4e2m1
     qdq_bf16_backward = False
+    fp32_forward_qdq = False
+    fp32_backward_gemm = False
+    trace_nonfinite_backward = False
     
     enable_nv_recipe = False
     # Cache the small, block-local Hadamard matrices.  These are reused by all
@@ -378,9 +381,10 @@ class LinearLowbitFunction(torch.autograd.Function):
         cache_key: str = "default",
     ) -> torch.Tensor:
         input_ = input_.to(LinearLowbitFunction.compute_dtype)
+        quant_input = input_.float() if LinearLowbitFunction.fp32_forward_qdq else input_
         if LinearLowbitFunction.enable_activation_svd:
             return LinearLowbitFunction.svd_quant(
-                input_,
+                quant_input,
                 quant_func=LinearLowbitFunction.q_forward_input,
                 rank=LinearLowbitFunction.activation_lowrank_svd,
                 niter=LinearLowbitFunction.activation_lowrank_niter,
@@ -390,10 +394,9 @@ class LinearLowbitFunction(torch.autograd.Function):
                 metis_mode=LinearLowbitFunction.metis_mode,
                 mean_cache=mean_cache,
                 cache_key=cache_key,
-            )
+            ).to(input_.dtype)
 
-        input_ = LinearLowbitFunction.q_forward_input.quantize_dequantize(input_)
-        return input_
+        return LinearLowbitFunction.q_forward_input.quantize_dequantize(quant_input).to(input_.dtype)
 
     @staticmethod
     def _quantize_wgrad_operand(value: torch.Tensor, quantizer) -> torch.Tensor:
@@ -451,8 +454,25 @@ class LinearLowbitFunction(torch.autograd.Function):
             grad = grad_output.to(torch.bfloat16)
             grad_flat = grad.reshape(-1, grad.shape[-1])
             input_flat = input_.reshape(-1, input_.shape[-1]).to(torch.bfloat16)
-            grad_input = torch.matmul(grad, weight.to(torch.bfloat16))
-            grad_weight = torch.matmul(grad_flat.T, input_flat).float()
+            weight = weight.to(torch.bfloat16)
+            if LinearLowbitFunction.fp32_backward_gemm:
+                with torch.autocast(device_type=grad.device.type, enabled=False):
+                    grad_input = torch.matmul(grad.float(), weight.float()).to(torch.bfloat16)
+                    grad_weight = torch.matmul(grad_flat.T.float(), input_flat.float())
+            else:
+                grad_input = torch.matmul(grad, weight)
+                grad_weight = torch.matmul(grad_flat.T, input_flat).float()
+            if LinearLowbitFunction.trace_nonfinite_backward:
+                bad = []
+                for name, tensor in (("grad_output", grad), ("activation", input_flat), ("weight", weight),
+                                     ("dgrad", grad_input), ("wgrad", grad_weight)):
+                    flat = tensor.reshape(-1)
+                    if not torch.isfinite(flat[::max(1, flat.numel() // 1024)]).all().item():
+                        bad.append(name)
+                if bad:
+                    rank = torch.distributed.get_rank() if torch.distributed.is_initialized() else 0
+                    print(f"Nonfinite Metis BF16 backward rank={rank} grad_shape={tuple(grad.shape)} "
+                          f"weight_shape={tuple(weight.shape)} tensors={bad}", flush=True)
             grad_bias = grad.sum(dim=(0, 1), dtype=torch.float32) if bias is not None else None
             return grad_input, grad_weight, grad_bias, None, None
 
@@ -650,16 +670,17 @@ class LinearLowbit(torch.nn.Module):
             weight_compute.dtype,
             LinearLowbitFunction.q_forward_weight,
             LinearLowbitFunction.enable_nv_recipe,
+            LinearLowbitFunction.fp32_forward_qdq,
         )
         if self.cache_quantized_weight and self._quantized_weight_cache is not None:
             cached_key, cached_weight = self._quantized_weight_cache
             if cached_key == cache_key:
                 return cached_weight
 
-        quant_input = weight_compute
+        quant_input = weight_compute.float() if LinearLowbitFunction.fp32_forward_qdq else weight_compute
         if LinearLowbitFunction.enable_nv_recipe:
             quant_input = LinearLowbitFunction._apply_hadamard_blocks(quant_input, inverse=False)
-        quantized_weight = LinearLowbitFunction.q_forward_weight.quantize_dequantize(quant_input)
+        quantized_weight = LinearLowbitFunction.q_forward_weight.quantize_dequantize(quant_input).to(weight_compute.dtype)
         if LinearLowbitFunction.enable_nv_recipe:
             quantized_weight = LinearLowbitFunction._apply_hadamard_blocks(
                 quantized_weight,
@@ -723,6 +744,9 @@ class BitLinear(nn.Module):
         LinearLowbitFunction.q_backward_weight = quant_func[args.q_backward_weight]
         LinearLowbitFunction.q_backward_outputgrad = quant_func[args.q_backward_outputgrad]
         LinearLowbitFunction.qdq_bf16_backward = getattr(args, "qdq_bf16_backward", False)
+        LinearLowbitFunction.fp32_forward_qdq = getattr(args, "fp32_forward_qdq", False)
+        LinearLowbitFunction.fp32_backward_gemm = getattr(args, "fp32_backward_gemm", False)
+        LinearLowbitFunction.trace_nonfinite_backward = getattr(args, "trace_nonfinite_backward", False)
 
         LinearLowbitFunction.enable_backward_svd = args.enable_backward_svd
         LinearLowbitFunction.backward_lowrank_svd = args.backward_lowrank_svd

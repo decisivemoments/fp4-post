@@ -9,8 +9,9 @@
 | `0` | `test` | 8 张 PPU-ZW810，每张 96 GiB |
 | `1` | `post1` | 8 张 PPU-ZW810，每张 96 GiB |
 | `2` | `post2` | 8 张 PPU-ZW810，每张 96 GiB |
+| `3` | `post3` | 8 张 PPU-ZW810 |
 
-三个实例属于「创智自主智算-PPU」空间，容器镜像各自独立，实验文件系统共享。`tmux 0`、`tmux 1` 和 `tmux 2` 是用户本机已建立的终端连接。它们有效时优先复用，避免每次重新创建 Inspire 终端。先用 `tmux list-panes` 确认 pane ID，再用 `tmux capture-pane` 确认远端 Bash 提示符空闲。pane ID 可能随本机 tmux 重建而变化。Codex 访问本机 tmux socket 可能需要权限审核。
+这些实例属于「创智自主智算-PPU」空间，容器镜像各自独立，实验文件系统共享。`tmux 0` 至 `tmux 3` 是本机已建立的终端连接。它们有效时优先复用，避免每次重新创建 Inspire 终端。先用 `tmux list-panes` 确认 pane ID，再用 `tmux capture-pane` 确认远端 Bash 提示符空闲。pane ID 可能随本机 tmux 重建而变化。Codex 访问本机 tmux socket 可能需要权限审核。
 
 需要重新连接时，可执行 `inspire-desktop --instance test --workspace "创智自主智算-PPU"`，把 `test` 换成所需实例。安装、SSH 配置和传文件方式见 [Inspire Terminal 操作指南](inspire_terminal.md)。
 
@@ -58,6 +59,44 @@ tmux new-session -s fp4-experiment
 在这个远端 tmux 会话里激活环境，运行仓库启动脚本，把输出写入 `outputs/grpo/<实验名>/` 下的日志。用 `Ctrl-b d` 分离会话。重连同一实例后，用 `tmux ls` 查找会话，再用 `tmux attach -t fp4-experiment` 回到运行现场。开始长跑前先用短任务验证一次分离、重连和日志继续增长。
 
 2026-12-11 14:30，`test`、`post1` 和 `post2` 已分别验证远端 tmux 3.2a，三个实例都创建了 `qad-20261211` 会话。补装记录位于共享工作区的 `runtime/logs/tmux-setup/<hostname>.log`。容器重建后重新检查 `tmux -V`。
+
+2026-12-11 19:45，`post3` 验证远端 tmux 3.2a、共享盘、八卡可见性和 BF16 矩阵乘；其 QAD 会话为 `qad-post3-20261211`。
+
+### test 八卡 BF16 负载验证
+
+2026-12-12 21:14 在 `test` 的 PPU 0–7 启动独立负载，每卡一个进程，循环执行 BF16 16,384×16,384 矩阵乘，计划运行 600 秒。启动前核对八卡空闲，21:14:39 的 `ppu-smi` 快照上八卡利用率均为 100%，每卡占用 1,765 MiB。
+
+```bash
+workspace=/inspire/wulan-hdda1/project/ultra-low-precision/public/zjy_workspace
+cd "$workspace/fp4-post"
+root=outputs/grpo/ppu-test-load-2026-12-12
+launcher=$(mktemp /tmp/ppu-test-load.XXXXXXXX)
+cp "$root/code/run_ppu_test_load.sh" "$launcher"
+output="$root/run-$(date +%H%M%S)"
+tmux new-session -d -s ppu-test-load-20261212 \
+  bash "$launcher" "$workspace" "$output" 600 16384
+tmux set-option -t ppu-test-load-20261212 destroy-unattached off
+```
+
+本次输出位于 `outputs/grpo/ppu-test-load-2026-12-12/run-211423/`。其中 `run.log` 记录各 rank 的进度，`ppu-smi.log` 每五秒记录一次利用率、功耗和显存。仓库入口为 [run_ppu_test_load.sh](../scripts/grpo/run_ppu_test_load.sh)。
+
+### 12 月 12 日夜间空闲守护
+
+四台实例各自运行服务器内 tmux 会话 `ppu-idle-guard-20261212`。监控每 30 秒读一次 `ppu-smi`，需八卡都低于 20%、没有其他 PPU 进程且当前 QAD 队列已经结束，并持续满一小时，随后每卡启动一个 BF16 16,384×16,384 矩阵乘进程。负载期间每五秒检查是否有其他工作，检测到新作业就撤掉本守护进程的负载。结束时间为北京时间 12 月 13 日 12:00。
+
+```bash
+workspace=/inspire/wulan-hdda1/project/ultra-low-precision/public/zjy_workspace
+cd "$workspace/fp4-post"
+root=outputs/grpo/ppu-idle-guard-2026-12-12
+launcher=$(mktemp -d /tmp/ppu-idle-guard.XXXXXXXX)
+cp "$root/code/run_ppu_idle_guard.sh" "$root/code/ppu_idle_guard.py" "$launcher/"
+# 在对应实例令 role 为 test、post1、post2 或 post3
+tmux new-session -d -s ppu-idle-guard-20261212 \
+  bash "$launcher/run_ppu_idle_guard.sh" "$workspace" "$root/$role" '2026-12-13T12:00:00+08:00'
+tmux set-option -t ppu-idle-guard-20261212 destroy-unattached off
+```
+
+各实例的监控与负载记录在 `$root/<实例>/guard.log` 和 `load.log`。仓库入口为 [run_ppu_idle_guard.sh](../scripts/grpo/run_ppu_idle_guard.sh)。
 
 ## 数据与实验约定
 
