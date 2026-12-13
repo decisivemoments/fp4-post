@@ -1,5 +1,11 @@
 # AGENTS.md
 
+## 代码版本与实验快照
+
+- 本地开发提交到 `codex/fp4-thesis-diagnostics`，通过仓库的 GitHub `origin` 同步。Pro 6000 主工作树和创智共享盘工作树使用同一分支。另一个环境有独有改动时，先单独提交并检查差异，再合并。
+- 同步前检查工作树和分支，只允许 fast-forward。创智无法访问 GitHub 时，用已发布分支的 Git bundle 同步。[工作树、数据位置与同步命令](docs/repository_layout.md)
+- 服务器长跑从实验目录下的源码快照启动。记录来源 commit，保留随实验使用的脚本和参数。源码、精简结果与实验记录通过 Git 同步。模型、环境、原始日志和 checkpoint 按各服务器的持久化目录管理。
+
 ## 实验输出与本地存储
 
 - 仓库根目录的 `outputs` 是符号链接。在当前 Pro 6000 主机上，它指向 `/cfs/users/zhangjunyi/fp4-post-outputs`，容量和用量按 CFS 计算。其他主机上可用 `readlink -f outputs` 确认实际路径。
