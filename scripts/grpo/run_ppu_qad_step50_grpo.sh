@@ -9,7 +9,7 @@ code="$root/code"
 repo="$workspace/fp4-post"
 previous="$repo/outputs/grpo/ppu-32way-direct-and-grpo-2026-12-13/qad-1p7-and-heldout"
 reference="$repo/outputs/grpo/ppu-qad-qwen3-0p6-2026-12-11"
-train_source="$repo/outputs/assets/deepmath-103K-batch512-2026-12-11/train-data/train.parquet"
+train="$repo/outputs/grpo/ppu-qad-resume-2026-12-12/test/grpo/train-data"
 heldout="$reference/data/heldout.parquet"
 python_bin="$workspace/runtime/envs/fp4-ppu/bin/python"
 steps=20
@@ -35,6 +35,16 @@ checkpoint() {
     realpath -e "$previous/eval/$eval_name/inputs/fixed_direct_g4/top100/checkpoint-50"
 }
 
+baseline_run() {
+    local grpo="$repo/outputs/grpo"
+    case "$1" in
+        Qwen3-0.6B) printf '%s\n' "$grpo/ppu-qad-resume-2026-12-12/test/grpo" ;;
+        Qwen2.5-Math-1.5B) printf '%s\n' "$grpo/ppu-qad-resume-2026-12-12/post2/grpo" ;;
+        Qwen2.5-Math-7B) printf '%s\n' "$grpo/ppu-qad-7b-recovery-2026-12-11/$1/grpo" ;;
+        Qwen3-4B-Instruct-2507) printf '%s\n' "$grpo/ppu-qad-svd-extension-2026-12-12/$1/grpo" ;;
+    esac
+}
+
 cd "$workspace"
 source runtime/activate-fp4-ppu.sh
 cd "$code"
@@ -43,13 +53,23 @@ export PYTHONPATH="$code/src:$code/src/grpo:$code/tools:$reference/dependencies/
 export CUDA_VISIBLE_DEVICES=0,1,2,3,4,5,6,7 OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 HF_HUB_OFFLINE=1 TOKENIZERS_PARALLELISM=false
 
 preflight() {
-    local name path
-    test -s "$heldout" && test -s "$train_source" || return 1
+    local name path prior original
+    test -s "$heldout" && test -s "$train/train.parquet" || return 1
     for name in "${models[@]}"; do
         path=$(checkpoint "$name") || return
         test -s "$workspace/$name/config.json" && test -s "$path/qat_resume_state.json" || return 1
         [[ -s "$path/model.safetensors" || -s "$path/model.safetensors.index.json" ]] || return 1
         printf '%s %s\n' "$name" "$path"
+        prior=$(baseline_run "$name")
+        if [[ -n "$prior" ]]; then
+            original="$prior/original/checkpoint-$steps"
+            grep -qx 'exit_status=0' "$prior/original/walltime.txt" || return 1
+            [[ -s "$original/model.safetensors" || -s "$original/model.safetensors.index.json" ]] || return 1
+            cmp -s "$prior/train-data/train.parquet" "$train/train.parquet" || return 1
+            printf '%s Direct reuse %s\n' "$name" "$original"
+        else
+            printf '%s Direct train %s steps\n' "$name" "$steps"
+        fi
     done
     "$python_bin" -c 'import accelerate, deepspeed, math_verify, pyarrow, tensorboard, trl'
 }
@@ -67,29 +87,17 @@ log 'eight PPUs available'
 export TRITON_CACHE_DIR
 TRITON_CACHE_DIR=$(mktemp -d "/tmp/qad-step50-${role}.XXXXXXXX")
 
-# The small common pool and answer normalization match the earlier 20-step comparison.
-train="$root/train-data-$role"
-mkdir "$train"
-"$python_bin" - "$train/train.parquet" "$train_source" "$heldout" <<'PY'
-import hashlib
+# Reuse the exact normalized training parquet from the earlier Direct arms.
+sha256sum "$train/train.parquet" "$heldout"
+"$python_bin" - "$train/train.parquet" "$heldout" <<'PY'
 import sys
-from pathlib import Path
 
-import pyarrow as pa
 import pyarrow.parquet as pq
-from eval_qad_rollout import normalized_gold
-from math_verify import parse
 
-output, source, heldout = map(Path, sys.argv[1:])
-rows = next(pq.ParquetFile(source).iter_batches(batch_size=512)).to_pylist()
-ids = {row["id"] for row in rows}
-assert len(rows) == len(ids) == 512
-assert ids.isdisjoint(pq.read_table(heldout, columns=["id"])["id"].to_pylist())
-for row in rows:
-    row["solution"] = normalized_gold(row["solution"], parse)
-pq.write_table(pa.Table.from_pylist(rows), output)
-for path in (source, output, heldout):
-    print(f"{hashlib.sha256(path.read_bytes()).hexdigest()}  {path}")
+train_ids = pq.read_table(sys.argv[1], columns=["id"])["id"].to_pylist()
+heldout_ids = pq.read_table(sys.argv[2], columns=["id"])["id"].to_pylist()
+assert len(train_ids) == len(set(train_ids)) == 512
+assert set(train_ids).isdisjoint(heldout_ids)
 PY
 
 timed() {
@@ -133,21 +141,29 @@ evaluate() {
 }
 
 run_model() {
-    local name=$1 model="$workspace/$1" dest="$root/$role/$1" path
+    local name=$1 model="$workspace/$1" dest="$root/$role/$1" path prior original=
     path=$(checkpoint "$name") || return
     mkdir "$dest" || return
     log "model=$name QAD initialization=$path"
     timed "$dest/convert" "$python_bin" "$code/tools/convert_bitlinear_to_standard.py" \
         "$path" "$dest/merged-step50" --verify --quiet || return
 
-    # Keep both trainings adjacent and finish them before running the evaluations.
     local failed=0
-    train_arm "$model" "$dest/original-train" || failed=1
+    prior=$(baseline_run "$name")
+    if [[ -n "$prior" ]]; then
+        original="$prior/original/checkpoint-$steps"
+        ln -s "$prior/original" "$dest/original-train-reused" || return
+        log "model=$name reusing Direct baseline=$original"
+    elif train_arm "$model" "$dest/original-train"; then
+        original="$dest/original-train/checkpoint-$steps"
+    else
+        failed=1
+    fi
     train_arm "$dest/merged-step50" "$dest/qad-g4-step50-train" || failed=1
     evaluate "$model" "$dest/original-step0" || failed=1
     evaluate "$model" "$dest/qad-g4-step50-step0" --checkpoint "$path" || failed=1
-    if grep -qx 'exit_status=0' "$dest/original-train/walltime.txt"; then
-        evaluate "$model" "$dest/original-step20" --checkpoint "$dest/original-train/checkpoint-$steps" || failed=1
+    if [[ -n "$original" ]]; then
+        evaluate "$model" "$dest/original-step20" --checkpoint "$original" || failed=1
     fi
     if grep -qx 'exit_status=0' "$dest/qad-g4-step50-train/walltime.txt"; then
         evaluate "$model" "$dest/qad-g4-step50-step20" --checkpoint "$dest/qad-g4-step50-train/checkpoint-$steps" || failed=1
