@@ -1,0 +1,15 @@
+path,bytes,sha256,tensorboard
+qwen06-bf16-moving64-svd-2026-12-13/bf16/queue.log,545,bd889d0d0b4c7f9fc1b5e1d1253a95a783e9670af296a4cb55c12096d0f16991,False
+qwen06-bf16-moving64-svd-2026-12-13/bf16/batch-64-rollout-128/train.log,17523,4fd6467107cd5bfa281d8d2a90a8ec49bdafaa3524d6085744b55f723af3edb1,False
+qwen06-bf16-moving64-svd-2026-12-13/bf16/retry-01/queue.log,554,5489cb1ea1aa9aaa7465cd7146426ce87210aa83e7df8ab4bc81d1ccff03e124,False
+qwen06-bf16-moving64-svd-2026-12-13/bf16/retry-01/batch-64-rollout-128/train.log,18810,9becc9cf8a489c910eff3743216f186a094d1a639845e0c4aa0ad42fd4aba982,False
+qwen06-bf16-moving64-svd-2026-12-13/bf16/retry-01/batch-64-rollout-128/train/dataset_arguments.json,69,88a68c9e289a463d2c7417efcc8d8c1cff535dec461c79f54ecaab284cf443e2,False
+qwen06-bf16-moving64-svd-2026-12-13/bf16/retry-01/batch-64-rollout-128/train/model_arguments.json,594,c981681e41a712d2126b760df0ccecef2a2e9a1a3882c48d4aa387fd8660a057,False
+qwen06-bf16-moving64-svd-2026-12-13/bf16/retry-01/batch-64-rollout-128/train/script_arguments.json,1267,ca10f30204c89bef2a6487df74f8c37dcdd70330d2d1dcdd24279f05277f2709,False
+qwen06-bf16-moving64-svd-2026-12-13/bf16/retry-01/batch-64-rollout-128/train/training_arguments.json,6901,5222173a878696754ecf7377dbf6aded10d21a40fe7019143e9a245d7c343faa,False
+qwen06-bf16-moving64-svd-2026-12-13/moving_mean_64_w_svd/queue.log,609,b8f5b627d5a1a584b5a395d7a79f323e70ef1e166b42a3ed2f0e4c3f6293bee7,False
+qwen06-bf16-moving64-svd-2026-12-13/moving_mean_64_w_svd/batch-64-rollout-128/train.log,12118,8b808d85066fca52a93e896ce50b43e9ef36e501836d693463a4e77fd7a47b80,False
+qwen06-bf16-moving64-svd-2026-12-13/moving_mean_64_w_svd/batch-64-rollout-128/train/dataset_arguments.json,69,88a68c9e289a463d2c7417efcc8d8c1cff535dec461c79f54ecaab284cf443e2,False
+qwen06-bf16-moving64-svd-2026-12-13/moving_mean_64_w_svd/batch-64-rollout-128/train/model_arguments.json,594,c981681e41a712d2126b760df0ccecef2a2e9a1a3882c48d4aa387fd8660a057,False
+qwen06-bf16-moving64-svd-2026-12-13/moving_mean_64_w_svd/batch-64-rollout-128/train/script_arguments.json,1277,ebc28d99de648bb9473be9280e34f9db3a6ed1f799703555c9dcf1587ab5b665,False
+qwen06-bf16-moving64-svd-2026-12-13/moving_mean_64_w_svd/batch-64-rollout-128/train/training_arguments.json,6915,07f9b16c583b6937138836df16c7b17570d05e269bb5b5770000cfcbdbb54423,False

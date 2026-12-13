@@ -1,0 +1,16 @@
+{
+  "host": "inspire",
+  "status": "in-progress",
+  "captured_at": "2026-12-13T11:29:27.344709+08:00",
+  "run_roots": [
+    "ppu-qad-direct-rerun-2026-12-13",
+    "ppu-32way-direct-and-grpo-2026-12-13"
+  ],
+  "raw_files": 156,
+  "tensorboard_events": 20,
+  "grpo_step_rows": 68,
+  "qad_step_rows": 417,
+  "same_weight_rows": 0,
+  "frozen_logprob_rows": 0,
+  "frozen_reconstruction_rows": 0
+}

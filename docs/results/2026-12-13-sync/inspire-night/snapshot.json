@@ -1,0 +1,19 @@
+{
+  "host": "inspire",
+  "status": "final",
+  "captured_at": "2026-12-13T11:29:27.343118+08:00",
+  "run_roots": [
+    "ppu-qad-resume-2026-12-12",
+    "ppu-qad-svd-extension-2026-12-12",
+    "ppu-qad-matched-rollout-2026-12-12",
+    "ppu-qad-teacher-replay-2026-12-12",
+    "ppu-qad-full-vocab-2026-12-12"
+  ],
+  "raw_files": 1137,
+  "tensorboard_events": 46,
+  "grpo_step_rows": 310,
+  "qad_step_rows": 1419,
+  "same_weight_rows": 0,
+  "frozen_logprob_rows": 0,
+  "frozen_reconstruction_rows": 0
+}

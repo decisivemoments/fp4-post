@@ -1,0 +1,3 @@
+run,observed_steps,checkpoint_step,recorded_updates,last5_completions/clipped_ratio,last5_frac_reward_zero_std,last5_grad_norm,last5_loss,last5_reward,last5_step_time
+qwen06-bf16-moving64-svd-2026-12-13/bf16/retry-01/batch-64-rollout-128/train,5,0,5,0.99765625,0.9375,0.22209249138832093,0.00016,0.01640625,151.52630550730973
+qwen06-bf16-moving64-svd-2026-12-13/moving_mean_64_w_svd/batch-64-rollout-128/train,3,0,3,0.9908854166666666,0.9479166666666666,0.34554705023765564,0.0024666666666666665,0.015625,292.9208260543334

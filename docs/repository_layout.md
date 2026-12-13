@@ -60,6 +60,7 @@ ln -s "$(cd outputs && pwd -P)" "$run_dir/code/outputs"
 - 2026-12-13 归档了 Pro 6000 的 6 份和创智的 19 份运行源码快照。两个服务器各自持久保存 `outputs/archive/source-snapshots-2026-12-13/` 下带主机名的归档，本机同一路径保存两份校验过的副本。每个归档附原路径清单 `.paths` 和 SHA-256 校验文件 `.sha256`。解包到独立目录后，按所选实验重新配置本机环境和输出路径。
 - Pro 6000 当晚的冻结回放和 Moving Mean 训练分属 `outputs/grpo/nvfp4-mean-svd-2026-12-12/`、`outputs/grpo/native-small-fast-2026-12-12/` 和 `outputs/grpo/native-moving-panel-2026-12-12/`，各自保留当时使用的源码。 [冻结回放](fp4_mean_svd_replay.md) · [小模型短跑](fp4_native_small_fast.md) · [夜间对照](fp4_native_moving_panel.md)
 - Pro 6000 的 12 月 3 日 Direct FP4、QDQ 和 TE 测速归档已从临时目录复制到 `outputs/archive/pro6000-speed-benchmarks-2026-12-03/`，SHA-256 校验通过。
+- 12 月 13 日上午的创智和 Pro 6000 运行源码另见 [复现分支追加快照](https://github.com/decisivemoments/fp4-post/tree/246b22b043ec28b510dc5ca4455b1fa5ca7bc753)。 [原始日志位置和精简结果](results/2026-12-13-sync/README.md)
 
 ## 从 GitHub 取回历史源码
 

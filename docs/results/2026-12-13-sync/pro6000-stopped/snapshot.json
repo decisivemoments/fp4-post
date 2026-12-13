@@ -1,0 +1,15 @@
+{
+  "host": "pro6000",
+  "status": "final",
+  "captured_at": "2026-12-13T11:30:42.044268+08:00",
+  "run_roots": [
+    "qwen06-bf16-moving64-svd-2026-12-13"
+  ],
+  "raw_files": 14,
+  "tensorboard_events": 0,
+  "grpo_step_rows": 8,
+  "qad_step_rows": 0,
+  "same_weight_rows": 0,
+  "frozen_logprob_rows": 0,
+  "frozen_reconstruction_rows": 0
+}
