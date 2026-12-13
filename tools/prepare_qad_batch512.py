@@ -22,6 +22,7 @@ def main():
     parser.add_argument("raw", type=Path)
     parser.add_argument("reference", type=Path)
     parser.add_argument("output", type=Path)
+    parser.add_argument("--all", action="store_true", help="Keep every eligible prompt for a full training pass.")
     args = parser.parse_args()
     excluded = set()
     for split in ("dev", "heldout"):
@@ -50,9 +51,10 @@ def main():
         print(f"shard={shard.name} unique_eligible={len(data)}", flush=True)
     keys = sorted(data)
     random.Random(123).shuffle(keys)
-    keys = keys[:51200]
-    if len(keys) != 51200 or set(keys) & excluded:
-        raise ValueError("Training split must be 51,200 unique prompts and disjoint from dev and heldout.")
+    if not args.all:
+        keys = keys[:51200]
+    if not keys or (not args.all and len(keys) != 51200) or set(keys) & excluded:
+        raise ValueError("Invalid training size or overlap with dev and heldout.")
     args.output.mkdir(parents=True, exist_ok=True)
     tmp = args.output / ".train.parquet.tmp"
     pq.write_table(pa.Table.from_pylist([data[key] for key in keys]), tmp)

@@ -12,7 +12,14 @@ calibration=$4
 output=$5
 
 weight_args=(--metis_enable_forward_svd false)
+precision_args=(--use_metis true --metis_native_fp4 true --metis_native_bf16_backward false)
+native_mode=$mode
 case "$mode" in
+    bf16)
+        calibration_args=()
+        precision_args=(--use_metis false --metis_native_fp4 false)
+        native_mode=direct
+        ;;
     direct|dynamic_local_mean_16|moving_mean_16) calibration_args=() ;;
     moving_mean_64_w_svd)
         calibration_args=()
@@ -67,7 +74,7 @@ python -m torch.distributed.run --standalone --nproc-per-node="$ranks" "$entry" 
     --gradient_checkpointing true --logging_steps 1 --generation_use_cache true \
     --generation_cuda_graph "${GRPO_GENERATION_CUDA_GRAPH:-false}" \
     --repair_rollouts "${GRPO_REPAIR_ROLLOUTS:-false}" \
-    --analyze_rollout false --same_weight_logprob_steps "${GRPO_TIM_STEPS:-0,4,9,19}" \
-    --use_metis true --metis_native_fp4 true --metis_native_bf16_backward false \
+    --analyze_rollout false --same_weight_logprob_steps "${GRPO_TIM_STEPS-0,4,9,19}" \
+    "${precision_args[@]}" \
     "${weight_args[@]}" --metis_enable_activation_svd false --metis_enable_backward_svd false \
-    --metis_enable_nv_recipe false --metis_native_fixed_mode "$mode" "${calibration_args[@]}"
+    --metis_enable_nv_recipe false --metis_native_fixed_mode "$native_mode" "${calibration_args[@]}"

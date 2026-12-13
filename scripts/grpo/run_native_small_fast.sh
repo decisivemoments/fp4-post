@@ -11,10 +11,11 @@ export PATH="$PWD/.conda-fp4/bin:$PATH"
 export CUDNN_HOME=/usr/local/lib/python3.12/dist-packages/nvidia/cudnn
 export LD_LIBRARY_PATH="$CUDNN_HOME/lib:${LD_LIBRARY_PATH:-}"
 export PYTHONPATH="$PWD/src:$PWD/src/grpo:/tmp/fp4-te-runtime:/tmp/fp4-ds-runtime:/usr/local/lib/python3.12/dist-packages${PYTHONPATH:+:$PYTHONPATH}"
-export OMP_NUM_THREADS=4 GRPO_GENERATION_CUDA_GRAPH=true GRPO_NUM_GENERATIONS=8
+export OMP_NUM_THREADS=4 GRPO_NUM_GENERATIONS=8
+export GRPO_GENERATION_CUDA_GRAPH="${GRPO_GENERATION_CUDA_GRAPH:-true}"
 export GRPO_GLOBAL_BATCH_SIZE=256 GRPO_MAX_COMPLETION_LENGTH=1024
 export GRPO_MAX_STEPS="${GRPO_MAX_STEPS:-20}"
-export GRPO_TIM_STEPS=0,19 GRPO_SEED=42
+export GRPO_TIM_STEPS="${GRPO_TIM_STEPS-0,19}" GRPO_SEED=42
 
 IFS=, read -ra gpu_ids <<< "${CUDA_VISIBLE_DEVICES:?Select GPUs}"
 IFS=, read -ra sizes <<< "$batches"
