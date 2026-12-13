@@ -471,7 +471,8 @@ class GRPOScriptArguments(ScriptArguments):
     )
     metis_native_fixed_mode: str = field(
         default="direct",
-        metadata={"choices": ["direct", "fixed", "fixed_mean_bias16", "dynamic_local_mean_16"]},
+        metadata={"choices": ["direct", "fixed", "fixed_mean_bias16", "dynamic_local_mean_16",
+                              "moving_mean_16", "moving_mean_64_w_svd"]},
     )
     metis_native_calibration: str | None = field(
         default=None,
@@ -723,14 +724,18 @@ def main(script_args, training_args, model_args, dataset_args):
     model = AutoModelForCausalLM.from_pretrained(model_args.model_name_or_path, trust_remote_code=model_args.trust_remote_code, **model_kwargs)
     native_mode = script_args.metis_native_fixed_mode
     fixed_mode = native_mode in ("fixed", "fixed_mean_bias16")
+    native_moving_width = {"moving_mean_16": 16, "moving_mean_64_w_svd": 64}.get(native_mode, 0)
+    native_moving_svd = native_mode == "moving_mean_64_w_svd"
     if native_mode != "direct":
         if not (script_args.use_metis and script_args.metis_native_fp4):
             raise ValueError("This NVFP4 mode requires Native Metis.")
         if fixed_mode and not script_args.metis_native_calibration:
             raise ValueError("Fixed NVFP4 requires a calibration file.")
-        if (script_args.metis_enable_forward_svd or script_args.metis_enable_activation_svd
+        if (script_args.metis_enable_forward_svd != native_moving_svd or script_args.metis_enable_activation_svd
                 or script_args.metis_enable_backward_svd or training_args.use_vllm):
-            raise ValueError("This NVFP4 mode requires unsplit weights and in-process rollout.")
+            raise ValueError("Native mode and W-SVD settings must match with in-process rollout and direct G4.")
+        if native_moving_svd and script_args.metis_forward_svd_rank != 64:
+            raise ValueError("moving_mean_64_w_svd uses rank-64 weight SVD.")
     if script_args.metis_native_bf16_backward and not (
         script_args.use_metis and script_args.metis_native_fp4
         and not script_args.metis_enable_forward_svd
@@ -752,7 +757,7 @@ def main(script_args, training_args, model_args, dataset_args):
                 and script_args.metis_activation_lowrank_svd > 0
                 and script_args.metis_backward_lowrank_svd > 0
             )
-            if (any(residual_options) and not moving_mean
+            if (any(residual_options) and not (moving_mean or native_moving_svd)
                     or script_args.metis_enable_nv_recipe
                     or script_args.metis_merge_rollout_weights):
                 raise ValueError("Native FP4 supports direct FP4 and moving mean with unmerged rollout weights.")
@@ -775,10 +780,11 @@ def main(script_args, training_args, model_args, dataset_args):
             hadamard_backend=script_args.metis_hadamard_backend,
         )
         model = replace_model_with_metis(model, metis_args)
-        if native_mode == "dynamic_local_mean_16":
+        if native_mode == "dynamic_local_mean_16" or native_moving_width:
             for layer in model.modules():
                 if isinstance(layer, BitLinear):
-                    layer.native_local_mean16 = True
+                    layer.native_local_mean16 = native_mode == "dynamic_local_mean_16"
+                    layer.native_moving_mean_width = native_moving_width
         if fixed_mode:
             calibration = Path(script_args.metis_native_calibration)
             saved = torch.load(calibration, map_location="cpu", weights_only=True)
@@ -799,9 +805,12 @@ def main(script_args, training_args, model_args, dataset_args):
 
     if script_args.generation_cuda_graph and (
         not script_args.generation_use_cache or training_args.use_vllm
-        or model.config.model_type not in {"qwen2", "qwen3"} or script_args.metis_enable_forward_svd
+        or model.config.model_type not in {"qwen2", "qwen3"}
+        or (script_args.metis_enable_forward_svd and not native_moving_svd)
     ):
-        raise ValueError("Rollout CUDA Graph requires Qwen2 or Qwen3, the Transformers KV cache, and unsplit weights.")
+        raise ValueError("Rollout CUDA Graph requires Qwen2 or Qwen3, the Transformers KV cache, and a supported weight path.")
+    if native_moving_width and not script_args.generation_cuda_graph:
+        raise ValueError("Native sparse moving mean uses the CUDA Graph rollout phase callbacks.")
 
     original_generate = model.generate
     trace_steps = {int(step) for step in script_args.same_weight_logprob_steps.split(",") if step}
@@ -821,7 +830,14 @@ def main(script_args, training_args, model_args, dataset_args):
         try:
             def generate(*generate_args, **generate_kwargs):
                 if script_args.generation_cuda_graph:
-                    return generate_with_cuda_graph(model, original_generate, *generate_args, **generate_kwargs)
+                    def set_mean_phase(phase):
+                        BitLinear.rollout_mean_phase = phase
+
+                    return generate_with_cuda_graph(
+                        model, original_generate, *generate_args,
+                        set_mean_phase=set_mean_phase if native_moving_width else None,
+                        **generate_kwargs,
+                    )
                 return original_generate(*generate_args, **generate_kwargs)
 
             if trace is not None and (step := trainer.state.global_step) in trace_steps and step not in trace.seen:

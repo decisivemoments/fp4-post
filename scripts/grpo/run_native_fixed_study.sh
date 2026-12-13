@@ -11,8 +11,13 @@ mode=$3
 calibration=$4
 output=$5
 
+weight_args=(--metis_enable_forward_svd false)
 case "$mode" in
-    direct|dynamic_local_mean_16) calibration_args=() ;;
+    direct|dynamic_local_mean_16|moving_mean_16) calibration_args=() ;;
+    moving_mean_64_w_svd)
+        calibration_args=()
+        weight_args=(--metis_enable_forward_svd true --metis_forward_svd_rank 64)
+        ;;
     fixed|fixed_mean_bias16) calibration_args=(--metis_native_calibration "$calibration") ;;
     *) printf 'Unknown Native FP4 mode: %s\n' "$mode" >&2; exit 2 ;;
 esac
@@ -54,7 +59,7 @@ python -m torch.distributed.run --standalone --nproc-per-node="$ranks" "$entry" 
     --max_steps "$max_steps" --per_device_train_batch_size "$microbatch" \
     --gradient_accumulation_steps "$accumulation" --steps_per_generation "$generation_steps" \
     --num_generations "$generations" --max_completion_length "${GRPO_MAX_COMPLETION_LENGTH:-1024}" \
-    --learning_rate 1e-6 --optim adamw_torch --seed "$seed" --data_seed "$seed" \
+    --learning_rate 1e-6 --lr_scheduler_type "${GRPO_LR_SCHEDULER:-linear}" --optim adamw_torch --seed "$seed" --data_seed "$seed" \
     --reward_funcs accuracy_reward --eval_strategy no --save_strategy "$save_strategy" --save_steps "${GRPO_SAVE_STEPS:-5}" \
     --save_only_model "${GRPO_SAVE_ONLY_MODEL:-true}" --resume_from_checkpoint "${GRPO_RESUME:-false}" \
     --deepspeed configs/grpo/ds_config_zero2_no_offload.json --bf16 true --use_vllm false \
@@ -63,5 +68,5 @@ python -m torch.distributed.run --standalone --nproc-per-node="$ranks" "$entry" 
     --repair_rollouts "${GRPO_REPAIR_ROLLOUTS:-false}" \
     --analyze_rollout false --same_weight_logprob_steps "${GRPO_TIM_STEPS:-0,4,9,19}" \
     --use_metis true --metis_native_fp4 true --metis_native_bf16_backward false \
-    --metis_enable_forward_svd false --metis_enable_activation_svd false --metis_enable_backward_svd false \
+    "${weight_args[@]}" --metis_enable_activation_svd false --metis_enable_backward_svd false \
     --metis_enable_nv_recipe false --metis_native_fixed_mode "$mode" "${calibration_args[@]}"

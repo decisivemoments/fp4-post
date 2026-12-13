@@ -27,7 +27,7 @@ def _compatible_input(captured, current):
     return type(captured) is type(current) and captured == current
 
 
-def generate_with_cuda_graph(model, generate, *args, graph_stats=None, **kwargs):
+def generate_with_cuda_graph(model, generate, *args, graph_stats=None, set_mean_phase=None, **kwargs):
     """Capture once per generation call, after prefill has initialized the KV cache."""
     original_forward = model.forward
     prefilled = False
@@ -40,6 +40,8 @@ def generate_with_cuda_graph(model, generate, *args, graph_stats=None, **kwargs)
         cache = forward_kwargs.get("past_key_values")
         if not prefilled:
             prefilled = True
+            if set_mean_phase is not None:
+                set_mean_phase("prefill")
             if isinstance(cache, StaticCache):
                 cache.layers[:] = [
                     _StaticKVLayer(layer.max_cache_len)
@@ -47,6 +49,8 @@ def generate_with_cuda_graph(model, generate, *args, graph_stats=None, **kwargs)
                     for layer in cache.layers
                 ]
             return original_forward(*forward_args, **forward_kwargs)
+        if set_mean_phase is not None:
+            set_mean_phase("decode")
         if (
             forward_args or ids is None or ids.ndim != 2 or ids.shape[1] != 1
             or not ids.is_cuda or not isinstance(cache, StaticCache)
@@ -64,8 +68,12 @@ def generate_with_cuda_graph(model, generate, *args, graph_stats=None, **kwargs)
             stream.wait_stream(current)
             with torch.cuda.stream(stream):
                 # Warm up libraries and weight caches at the same KV position.
+                if set_mean_phase is not None:
+                    set_mean_phase("warmup")
                 original_forward(**static_kwargs)
             current.wait_stream(stream)
+            if set_mean_phase is not None:
+                set_mean_phase("decode")
             graph = torch.cuda.CUDAGraph()
             with torch.cuda.graph(graph, stream=stream):
                 output = original_forward(**static_kwargs)
@@ -89,6 +97,8 @@ def generate_with_cuda_graph(model, generate, *args, graph_stats=None, **kwargs)
     try:
         return generate(*args, **{**kwargs, "cache_implementation": "static", "disable_compile": True})
     finally:
+        if set_mean_phase is not None:
+            set_mean_phase(None)
         if had_forward_override:
             model.forward = original_forward
         else:

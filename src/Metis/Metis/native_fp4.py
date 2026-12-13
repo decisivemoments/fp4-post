@@ -113,6 +113,10 @@ def condition_fp4_input(residual, amax):
 
 def sparse_channel_mean(flat, width):
     mean = flat.float().mean(0).to(flat.dtype)
+    return select_mean_channels(mean, width)
+
+
+def select_mean_channels(mean, width):
     channels = mean.abs().topk(width).indices
     return torch.zeros_like(mean).scatter_(0, channels, mean[channels])
 

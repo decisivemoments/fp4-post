@@ -1,6 +1,7 @@
 from .quant import *
 from .native_fp4 import (NativeFP4LinearFunction, WgradInputCache, condition_fp4_input,
-                         decode_fp4_columns, fp4_linear, pack_fp4_operand, sparse_channel_mean)
+                         decode_fp4_columns, fp4_linear, pack_fp4_operand, select_mean_channels,
+                         sparse_channel_mean)
 import torch.nn as nn
 import torch.nn.init as init
 # import transformer_engine.pytorch  as te
@@ -585,15 +586,15 @@ class LinearLowbit(torch.nn.Module):
             init.uniform_(self.bias, -bound, bound)
     
     def forward(self, input, quantized_input=None, native_mean=None, native_shared_input=None,
-                native_fixed_amax=None, native_local_mean16=False):
+                native_fixed_amax=None, native_mean_width=0):
         bias_compute = self.bias.to(self.compute_dtype) if self.bias is not None else None
         if self.native_fp4:
             activation = input.to(self.compute_dtype)
-            if native_fixed_amax is not None or native_local_mean16:
+            if native_fixed_amax is not None or native_mean_width:
                 with torch.no_grad():
-                    if native_local_mean16:
+                    if native_mean_width:
                         packed = self._get_packed_fp4_weight(decode=False)
-                        channels = native_mean.abs().topk(16).indices
+                        channels = native_mean.abs().topk(native_mean_width).indices
                         correction_weight = decode_fp4_columns(packed, channels, self.out_features)
                         correction = correction_weight @ native_mean[channels].float()
                     else:
@@ -700,6 +701,7 @@ class LinearLowbit(torch.nn.Module):
 
 class BitLinear(nn.Module):
     rollout_merge_active = False
+    rollout_mean_phase = None
 
     def __init__(
         self, 
@@ -783,6 +785,29 @@ class BitLinear(nn.Module):
         self.register_buffer("native_fixed_amax", None, persistent=False)
         self.register_buffer("native_fixed_mean", None, persistent=False)
         self.native_local_mean16 = False
+        self.native_moving_mean_width = 0
+
+    def _native_sparse_mean(self, flat, width):
+        phase = BitLinear.rollout_mean_phase
+        if not self.native_moving_mean_width or phase is None:
+            return sparse_channel_mean(flat, width)
+
+        state = self.mean_cache if self.activation_group is None else self.activation_group["mean_cache"]
+        batch_total = flat.sum(dim=0, dtype=torch.float32)
+        if phase == "prefill":
+            count = batch_total.new_full((), len(flat))
+            state["native_moving"] = (batch_total, count)
+            return select_mean_channels((batch_total / count).to(flat.dtype), width)
+
+        total, count = state["native_moving"]
+        if phase == "warmup":
+            # Graph warmup runs the first decode token at the same position as capture.
+            mean = (total + batch_total) / (count + len(flat))
+        else:
+            total.add_(batch_total)
+            count.add_(len(flat))
+            mean = total / count
+        return select_mean_channels(mean.to(flat.dtype), width)
 
     def _get_shared_quantized_input(self, x: torch.Tensor) -> torch.Tensor:
         group = getattr(self, "activation_group", None)
@@ -834,8 +859,8 @@ class BitLinear(nn.Module):
             conditioned = condition_fp4_input(residual, self.native_fixed_amax)
             flat = conditioned[:-1]
             packed = pack_fp4_operand(conditioned)
-        elif self.native_local_mean16:
-            mean = sparse_channel_mean(flat, 16)
+        elif self.native_local_mean16 or self.native_moving_mean_width:
+            mean = self._native_sparse_mean(flat, self.native_moving_mean_width or 16)
             flat = flat - mean
             packed = pack_fp4_operand(flat)
         elif center:
@@ -893,11 +918,12 @@ class BitLinear(nn.Module):
         return super()._apply(fn, recurse=recurse)
     
     def forward(self, x: torch.Tensor) -> torch.Tensor:
-        if self.native_fixed_amax is not None or self.native_local_mean16:
+        mean_width = self.native_moving_mean_width or (16 if self.native_local_mean16 else 0)
+        if self.native_fixed_amax is not None or (mean_width and not self.is_svd_quant):
             shared_input, mean = self._get_shared_native_input(x)
             return self.warmup_linear(x, native_mean=mean, native_shared_input=shared_input,
                                       native_fixed_amax=self.native_fixed_amax,
-                                      native_local_mean16=self.native_local_mean16)
+                                      native_mean_width=mean_width)
         LinearLowbitFunction.mean_cache = self.mean_cache
         if self.is_svd_quant:
             share_activation = (
@@ -909,8 +935,10 @@ class BitLinear(nn.Module):
                 shared_input, mean = self._get_shared_native_input(
                     x, center=self.args.enable_activation_svd,
                 )
-                low_rank = self.vlinear(x, native_mean=mean, native_shared_input=shared_input)
-                residual = self.warmup_linear(x, native_mean=mean, native_shared_input=shared_input)
+                low_rank = self.vlinear(x, native_mean=mean, native_shared_input=shared_input,
+                                        native_mean_width=mean_width)
+                residual = self.warmup_linear(x, native_mean=mean, native_shared_input=shared_input,
+                                              native_mean_width=mean_width)
                 return self.ulinear(self.s * low_rank) + residual
             if share_activation:
                 shared_input = self._get_shared_quantized_input(x)
@@ -1048,7 +1076,8 @@ class BitLinear(nn.Module):
                     self.args.forward_svd_rank, # u.shape[1] // 30, 
                     u.shape[0], 
                     bias=False,
-                    # device=device
+                    device=device if self.args.native_fp4 else None,
+                    dtype=original_dtype if self.args.native_fp4 else None,
                 )
                 self.vlinear.weight.copy_(v[: self.args.forward_svd_rank, :])
                 self.ulinear.weight.copy_(u[:, : self.args.forward_svd_rank])
