@@ -98,6 +98,12 @@ tmux set-option -t ppu-idle-guard-20261212 destroy-unattached off
 
 各实例的监控与负载记录在 `$root/<实例>/guard.log` 和 `load.log`。仓库入口为 [run_ppu_idle_guard.sh](../scripts/grpo/run_ppu_idle_guard.sh)。
 
+### 12 月 13 日夜间空闲守护
+
+`test`、`post1`、`post2`、`post3` 使用同一份守护源码快照，服务器内 tmux 会话为 `ppu-idle-guard-20261213`。本轮使用 40% 阈值。每 30 秒采样，八张卡都低于阈值、无其他 PPU 进程且无受保护队列时开始计时，持续一小时才启动 BF16 负载。一旦检测到实验进程或受保护队列，守护进程撤掉自己的负载。停止时间沿用夜间窗口，设为北京时间 12 月 14 日 12:00。
+
+本轮根目录为 `outputs/grpo/ppu-idle-guard-2026-12-13/`。每台的完整参数、监控日志和负载日志分别保存在 `<实例>/command.sh`、`guard.log` 和 `load.log`。新增队列通过启动参数 `--queue-session <会话名>` 登记。在两台评测机上保护八卡评测和小模型 GRPO 队列，另外两台使用既有 SVD 队列保护规则。
+
 ## 数据与实验约定
 
 - 已就绪的模型权重存放在共享盘。模型下载和补传写独立日志，校验缺失文件、权重和 tokenizer 后再标记就绪。

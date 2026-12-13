@@ -42,11 +42,11 @@ def parse_telemetry(text):
     return utilization, pids
 
 
-def telemetry():
+def telemetry(queue_sessions=QUEUE_SESSIONS):
     status = subprocess.check_output(["ppu-smi"], text=True, timeout=15)
     sessions = subprocess.check_output(["tmux", "list-sessions", "-F", "#{session_name}"], text=True, timeout=10)
     utilization, pids = parse_telemetry(status)
-    return utilization, pids, sorted(QUEUE_SESSIONS.intersection(sessions.splitlines()))
+    return utilization, pids, sorted(queue_sessions.intersection(sessions.splitlines()))
 
 
 def descendants(pid):
@@ -78,7 +78,7 @@ def stop_load(process):
         process.wait()
 
 
-def run_guard(output, deadline):
+def run_guard(output, deadline, utilization_threshold, queue_sessions):
     idle_since = None
     process = None
     last_report = 0
@@ -89,7 +89,11 @@ def run_guard(output, deadline):
 
     signal.signal(signal.SIGTERM, request_stop)
     signal.signal(signal.SIGINT, request_stop)
-    log(f"watching interval_s=30 required_idle_s=3600 utilization_threshold=20 stop_at={deadline.isoformat()}")
+    signal.signal(signal.SIGHUP, request_stop)
+    log(
+        f"watching interval_s=30 required_idle_s=3600 utilization_threshold={utilization_threshold} "
+        f"stop_at={deadline.isoformat()} protected_queues={sorted(queue_sessions)}"
+    )
     try:
         with (output / "load.log").open("a", encoding="utf-8") as load_log:
             while not stopping and datetime.now().astimezone() < deadline:
@@ -98,7 +102,7 @@ def run_guard(output, deadline):
                     log(f"load exited status={process.returncode}; reset idle timer")
                     process = idle_since = None
                 try:
-                    utilization, pids, queues = telemetry()
+                    utilization, pids, queues = telemetry(queue_sessions)
                     foreign = pids - descendants(process.pid) if process is not None else pids
                 except (ValueError, OSError, subprocess.SubprocessError) as error:
                     log(f"telemetry unavailable; reset idle timer: {error}")
@@ -112,7 +116,7 @@ def run_guard(output, deadline):
                     stop_load(process)
                     process = idle_since = None
                 if process is None:
-                    if queues or pids or max(utilization) >= 20:
+                    if queues or pids or max(utilization) >= utilization_threshold:
                         idle_since = None
                     elif idle_since is None:
                         idle_since = now
@@ -160,15 +164,20 @@ def main():
     parser.add_argument("deadline", nargs="?", type=datetime.fromisoformat)
     parser.add_argument("--check", action="store_true")
     parser.add_argument("--worker", action="store_true")
+    parser.add_argument("--utilization-threshold", type=int, default=20)
+    parser.add_argument("--queue-session", action="append", default=[])
     args = parser.parse_args()
+    if not 1 <= args.utilization_threshold <= 100:
+        parser.error("the utilization threshold must be between 1 and 100")
+    queue_sessions = QUEUE_SESSIONS.union(args.queue_session)
     if args.worker:
         run_worker()
     elif args.check:
-        print(telemetry())
+        print(telemetry(queue_sessions))
     else:
         if args.output is None or args.deadline is None or args.deadline.tzinfo is None:
             parser.error("the guard requires an output directory and a timezone-aware deadline")
-        run_guard(args.output, args.deadline)
+        run_guard(args.output, args.deadline, args.utilization_threshold, queue_sessions)
 
 
 if __name__ == "__main__":
