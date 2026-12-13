@@ -60,3 +60,21 @@ ln -s "$(cd outputs && pwd -P)" "$run_dir/code/outputs"
 - 2026-12-13 归档了 Pro 6000 的 6 份和创智的 19 份运行源码快照。两个服务器各自持久保存 `outputs/archive/source-snapshots-2026-12-13/` 下带主机名的归档，本机同一路径保存两份校验过的副本。每个归档附原路径清单 `.paths` 和 SHA-256 校验文件 `.sha256`。解包到独立目录后，按所选实验重新配置本机环境和输出路径。
 - Pro 6000 当晚的冻结回放和 Moving Mean 训练分属 `outputs/grpo/nvfp4-mean-svd-2026-12-12/`、`outputs/grpo/native-small-fast-2026-12-12/` 和 `outputs/grpo/native-moving-panel-2026-12-12/`，各自保留当时使用的源码。 [冻结回放](fp4_mean_svd_replay.md) · [小模型短跑](fp4_native_small_fast.md) · [夜间对照](fp4_native_moving_panel.md)
 - Pro 6000 的 12 月 3 日 Direct FP4、QDQ 和 TE 测速归档已从临时目录复制到 `outputs/archive/pro6000-speed-benchmarks-2026-12-03/`，SHA-256 校验通过。
+
+## 从 GitHub 取回历史源码
+
+GitHub 的 `codex/repro-experiment-snapshots-2026-12-13` 复现分支收录了上述 25 份快照的 1,256 个源码、启动脚本和配置文件。目录结构为 `主机/实验名/快照目录/`。早期传输包里的代码也已展开，位于对应快照的 `_packages/`。每个文件的 SHA-256 和归档来源见该分支的 `source-provenance.tsv`。 [固定提交和实验目录索引](https://github.com/decisivemoments/fp4-post/tree/3201a3caf54b7eb696832e28e460f1bd71e66f2e)
+
+例如，回取 Pro 6000 的 Moving Mean 夜间对照代码：
+
+```bash
+set -euo pipefail
+git fetch origin codex/repro-experiment-snapshots-2026-12-13
+revision=3201a3caf54b7eb696832e28e460f1bd71e66f2e
+snapshot=pro6000/native-moving-panel-2026-12-12/code-panel
+restore_dir=$(mktemp -d)
+git archive "$revision" "$snapshot" | tar -x --strip-components=3 -C "$restore_dir"
+printf '%s\n' "$restore_dir"
+```
+
+复现实验时使用索引中的固定提交，并按实验记录接入原模型、数据和环境。以后使用已提交源码启动的实验在记录里写 commit 即可。历史运行代码与共享分支存在差异时，把运行快照的源码与配置归入复现分支，并记录固定提交、原路径与校验值。
