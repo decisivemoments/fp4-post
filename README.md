@@ -37,3 +37,11 @@
 - [inspire/ppu-qad-teacher-replay-2026-12-12/code](inspire/ppu-qad-teacher-replay-2026-12-12/code/)
 - [inspire/ppu-qad-three-arm-2026-12-11/code](inspire/ppu-qad-three-arm-2026-12-11/code/)
 - [inspire/ppu-test-load-2026-12-12/code](inspire/ppu-test-load-2026-12-12/code/)
+
+## 12 月 13 日上午运行快照
+
+- [创智两卡 Direct QAD 重跑](inspire/ppu-qad-direct-rerun-2026-12-13/)
+- [创智四机 QAD、GRPO 和 1.7B 接续](inspire/ppu-32way-direct-and-grpo-2026-12-13/)
+- [Pro 6000 已停跑的 0.6B GRPO](pro6000/qwen06-bf16-moving64-svd-2026-12-13/)
+
+实际运行文件的 SHA-256 见 [上午快照清单](source-provenance-2026-12-13-morning.tsv)。

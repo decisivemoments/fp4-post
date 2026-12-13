@@ -1,0 +1,6 @@
+d264436153db02aa1e1058f9b7375b5d48b934a4
+Runtime copied from outputs/grpo/native-moving-panel-2026-12-12/code-panel; launcher overlay below.
+31012c846e057dd9edbb96cf10a30d31f5c2dffac615454be30bb9b1bb912ab0  scripts/grpo/run_pro6000_qwen06_grpo.sh
+1777469ea3b301df90b01c985ce9408402c39ac02abbe2002db76fe3db67219f  scripts/grpo/run_native_small_fast.sh
+a210afe7f6b11388cb957836c6ab67200a9c72ee25954bc2ec6321579169f951  scripts/grpo/run_native_fixed_study.sh
+28d7cf27d0a357c8be9829bd0e059463bc0c4c1e2d192f3e8cdda440c51142e2  scripts/grpo/run_native_fixed_study.sh

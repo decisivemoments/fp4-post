@@ -1,0 +1,79 @@
+diff --git a/src/grpo/grpo.py b/src/grpo/grpo.py
+index 2a07577..95db5c1 100644
+--- a/src/grpo/grpo.py
++++ b/src/grpo/grpo.py
+@@ -254,12 +254,16 @@ def set_native_fixed_profile(model, profiles, mode):
+             if not torch.equal(layer_amax, amax) or (use_mean and not torch.equal(layer_mean, mean)):
+                 layer.activation_group = None
+ 
++def refresh_metis_weight_versions(model):
++    # ZeRO can update packed parameter storage without bumping each view's version.
++    for parameter in model.parameters():
++        if parameter.requires_grad:
++            torch.autograd.graph.increment_version(parameter)
++
++
+ class _DeepSpeedMetisWeightVersions(TrainerCallback):
+     def on_optimizer_step(self, args, state, control, model=None, **kwargs):
+-        # ZeRO can update packed parameter storage without bumping each view's version.
+-        for parameter in model.parameters():
+-            if parameter.requires_grad:
+-                torch.autograd.graph.increment_version(parameter)
++        refresh_metis_weight_versions(model)
+ 
+ 
+ logger = logging.get_logger(__name__)
+diff --git a/src/grpo/qat_distill.py b/src/grpo/qat_distill.py
+index 63f3f4e..55901b8 100644
+--- a/src/grpo/qat_distill.py
++++ b/src/grpo/qat_distill.py
+@@ -50,6 +50,7 @@ from Metis.Metis import BitLinear
+ from rollout_cuda_graph import generate_with_cuda_graph
+ from grpo import (   # 复用 grpo.py 里已有的工具函数
+     MetisArgs,
++    refresh_metis_weight_versions,
+     replace_model_with_metis,
+     print_and_save_args,
+ )
+@@ -209,6 +210,7 @@ class QATScriptArguments(ScriptArguments):
+     teacher_cache_rescore_full_vocab: bool = field(default=False)
+     teacher_cache_wait_seconds: int = field(default=900)
+     teacher_cache_source_microbatch: int = field(default=0)
++    teacher_cache_source_world_size: int = field(default=0)
+     resume_source_accumulation: int = field(default=0)
+     check_finite_updates: bool = field(default=False)
+     diagnostic_updates: int = field(default=0)
+@@ -635,6 +637,11 @@ def main(args: QATScriptArguments, model_args: ModelConfig, dataset_args: Datase
+         raise ValueError("A read-only teacher cache needs a directory and a positive wait timeout.")
+     microbatch = args.per_device_train_batch_size
+     source_microbatch = args.teacher_cache_source_microbatch or microbatch
++    source_world_size = args.teacher_cache_source_world_size or accelerator.num_processes
++    if args.teacher_cache_source_world_size < 0 or (
++        source_world_size != accelerator.num_processes and not args.teacher_cache_read_only
++    ):
++        raise ValueError("Changing a teacher cache's source world size requires a read-only cache.")
+     if source_microbatch != microbatch and (
+         not args.teacher_cache_read_only or microbatch < 1 or source_microbatch % microbatch
+     ):
+@@ -887,10 +894,10 @@ def main(args: QATScriptArguments, model_args: ModelConfig, dataset_args: Datase
+             cache_rows = None
+             if args.teacher_cache_dir:
+                 cache_step, cache_rank = step, accelerator.process_index
+-                if source_microbatch != microbatch:
++                if source_microbatch != microbatch or source_world_size != accelerator.num_processes:
+                     start = (step * accelerator.num_processes + cache_rank) * microbatch
+                     source_batch, first_row = divmod(start, source_microbatch)
+-                    cache_step, cache_rank = divmod(source_batch, accelerator.num_processes)
++                    cache_step, cache_rank = divmod(source_batch, source_world_size)
+                     responses = args.num_responses_per_prompt
+                     cache_rows = slice(first_row * responses, (first_row + microbatch) * responses)
+                 cache_path = Path(args.teacher_cache_dir) / f"e{epoch}-b{cache_step}-r{cache_rank}.pt"
+@@ -1060,6 +1067,8 @@ def main(args: QATScriptArguments, model_args: ModelConfig, dataset_args: Datase
+ 
+                 optimizer.step()
+                 if accelerator.sync_gradients and not accelerator.optimizer_step_was_skipped:
++                    if args.use_metis and args.metis_cache_quantized_weight and accelerator.state.deepspeed_plugin:
++                        refresh_metis_weight_versions(student_model)
+                     scheduler.step()
+                 optimizer.zero_grad()
+ 
