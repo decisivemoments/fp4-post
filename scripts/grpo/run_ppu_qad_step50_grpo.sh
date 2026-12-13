@@ -153,7 +153,7 @@ wait_for_small_evaluations() {
     if [[ "$role" == post1 ]]; then
         grep -q 'start Qwen2.5-Math-1.5B' "$previous_log" || return 1
         if grep -q 'start Qwen2.5-Math-7B' "$previous_log"; then return 1; fi
-        small_child=$(ps -o pid=,args= --ppid "$dispatcher" | awk '/run_ppu_qad_heldout.sh/ {print $1}') || return
+        small_child=$(ps -ww -o pid=,args= --ppid "$dispatcher" | awk '/run_ppu_qad_heldout.sh/ {print $1}') || return
         [[ "$small_child" =~ ^[0-9]+$ ]] || return 1
     else
         tmux has-session -t '=qad-test-large-priority-20261213' 2>/dev/null || return 1
