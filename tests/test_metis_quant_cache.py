@@ -190,6 +190,19 @@ def test_replace_linear_does_not_split_when_forward_svd_disabled():
     assert not layer.is_svd_quant
 
 
+def make_svd_quantized_layer(*, cache_weights=False, bias=False):
+    args = MetisArgs(enable_forward_svd=True, forward_svd_rank=4, cache_quantized_weight=cache_weights)
+    args.device = "cpu"
+    layer = BitLinear(16, 8, args=args, bias=bias)
+    layer.is_svd_quant = True
+    layer.layer_name = "test.layer"
+    layer.vlinear = LinearLowbit(16, 4, bias=False, args=args)
+    layer.ulinear = torch.nn.Linear(4, 8, bias=False)
+    layer.warmup_linear = LinearLowbit(16, 8, bias=bias, args=args)
+    layer.s = torch.nn.Parameter(torch.ones(4))
+    return layer
+
+
 def test_bitlinear_svd_branches_share_one_quantized_activation():
     class CountingActivationQuant(Cast2Fp32):
         calls = 0
@@ -199,22 +212,7 @@ def test_bitlinear_svd_branches_share_one_quantized_activation():
             cls.calls += 1
             return value
 
-    args = SimpleNamespace(
-        device="cpu",
-        cache_quantized_weight=False,
-        forward_svd_rank=4,
-    )
-    layer = BitLinear.__new__(BitLinear)
-    torch.nn.Module.__init__(layer)
-    layer.args = args
-    layer.is_svd_quant = True
-    layer.mean_cache = {}
-    layer.activation_group = None
-    layer.layer_name = "test.layer"
-    layer.vlinear = LinearLowbit(16, 4, bias=False, args=args)
-    layer.ulinear = torch.nn.Linear(4, 8, bias=False)
-    layer.warmup_linear = LinearLowbit(16, 8, bias=False, args=args)
-    layer.s = torch.nn.Parameter(torch.ones(4))
+    layer = make_svd_quantized_layer()
 
     LinearLowbitFunction.compute_dtype = torch.float32
     LinearLowbitFunction.q_forward_input = CountingActivationQuant
@@ -248,11 +246,6 @@ def test_projection_group_reuses_quantized_activation():
             cls.calls += 1
             return value
 
-    args = SimpleNamespace(
-        device="cpu",
-        cache_quantized_weight=False,
-        forward_svd_rank=4,
-    )
     group = {
         "name": "test.attention.qkv",
         "mean_cache": {},
@@ -261,17 +254,9 @@ def test_projection_group_reuses_quantized_activation():
     }
 
     def make_layer(name):
-        layer = BitLinear.__new__(BitLinear)
-        torch.nn.Module.__init__(layer)
-        layer.args = args
-        layer.is_svd_quant = True
-        layer.mean_cache = {}
+        layer = make_svd_quantized_layer()
         layer.activation_group = group
         layer.layer_name = name
-        layer.vlinear = LinearLowbit(16, 4, bias=False, args=args)
-        layer.ulinear = torch.nn.Linear(4, 8, bias=False)
-        layer.warmup_linear = LinearLowbit(16, 8, bias=False, args=args)
-        layer.s = torch.nn.Parameter(torch.ones(4))
         return layer
 
     q_proj = make_layer("test.attention.q_proj")
@@ -300,23 +285,7 @@ def test_projection_group_reuses_quantized_activation():
 
 
 def test_rollout_merged_weight_cache_reuses_and_invalidates():
-    args = SimpleNamespace(
-        device="cpu",
-        cache_quantized_weight=True,
-        forward_svd_rank=4,
-    )
-    layer = BitLinear.__new__(BitLinear)
-    torch.nn.Module.__init__(layer)
-    layer.args = args
-    layer.is_svd_quant = True
-    layer.mean_cache = {}
-    layer.activation_group = None
-    layer._merged_rollout_weight_cache = None
-    layer.layer_name = "test.layer"
-    layer.vlinear = LinearLowbit(16, 4, bias=False, args=args)
-    layer.ulinear = torch.nn.Linear(4, 8, bias=False)
-    layer.warmup_linear = LinearLowbit(16, 8, bias=True, args=args)
-    layer.s = torch.nn.Parameter(torch.ones(4))
+    layer = make_svd_quantized_layer(cache_weights=True, bias=True)
 
     LinearLowbitFunction.compute_dtype = torch.float32
     LinearLowbitFunction.q_forward_input = Cast2Fp32
