@@ -51,6 +51,8 @@ cd "$code"
 export PYTHON_EXEC="$python_bin" PATH="$(dirname "$python_bin"):$PATH"
 export PYTHONPATH="$code/src:$code/src/grpo:$code/tools:$reference/dependencies/tb-python:/tmp/fp4-qad-20261211-deps${PYTHONPATH:+:$PYTHONPATH}"
 export CUDA_VISIBLE_DEVICES=0,1,2,3,4,5,6,7 OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 HF_HUB_OFFLINE=1 TOKENIZERS_PARALLELISM=false
+export TRITON_CACHE_DIR
+TRITON_CACHE_DIR=$(mktemp -d "/tmp/qad-step50-${role}.XXXXXXXX")
 
 preflight() {
     local name path prior original
@@ -84,8 +86,6 @@ log "queued after $predecessor; order: ${models[*]}"
 while tmux has-session -t "=$predecessor" 2>/dev/null; do sleep 30; done
 until ppu-smi | grep -F 'No running processes found' >/dev/null; do sleep 15; done
 log 'eight PPUs available'
-export TRITON_CACHE_DIR
-TRITON_CACHE_DIR=$(mktemp -d "/tmp/qad-step50-${role}.XXXXXXXX")
 
 # Reuse the exact normalized training parquet from the earlier Direct arms.
 sha256sum "$train/train.parquet" "$heldout"
