@@ -55,7 +55,8 @@ printf 'Native FP4: %s, ranks=%d, microbatch=%d, accumulation=%d, rollout=%d, ge
     "$mode" "$ranks" "$microbatch" "$accumulation" "$((rank_batch * generation_steps))" "$generations" "$seed"
 python -m torch.distributed.run --standalone --nproc-per-node="$ranks" "$entry" \
     --dataset_name "$dataset" --dataset_train_split train \
-    --model_name_or_path "$model" --dtype bfloat16 --output_dir "$output" --report_to none \
+    --model_name_or_path "$model" --dtype bfloat16 --output_dir "$output" \
+    --report_to "${GRPO_REPORT_TO:-none}" \
     --max_steps "$max_steps" --per_device_train_batch_size "$microbatch" \
     --gradient_accumulation_steps "$accumulation" --steps_per_generation "$generation_steps" \
     --num_generations "$generations" --max_completion_length "${GRPO_MAX_COMPLETION_LENGTH:-1024}" \
