@@ -1,15 +1,15 @@
 {
   "host": "pro6000",
-  "status": "in-progress",
-  "captured_at": "2026-12-13T08:47:34.148321+08:00",
+  "status": "final",
+  "captured_at": "2026-12-13T09:28:04.016192+08:00",
   "run_roots": [
     "nvfp4-mean-svd-2026-12-12",
     "native-small-fast-2026-12-12",
     "native-moving-panel-2026-12-12"
   ],
-  "raw_files": 264,
+  "raw_files": 274,
   "tensorboard_events": 0,
-  "grpo_step_rows": 540,
+  "grpo_step_rows": 574,
   "same_weight_rows": 92,
   "frozen_logprob_rows": 457,
   "frozen_reconstruction_rows": 969

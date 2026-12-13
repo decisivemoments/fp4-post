@@ -1979,7 +1979,7 @@
     "adam_epsilon": 1e-08,
     "max_grad_norm": 1.0,
     "num_train_epochs": 3.0,
-    "max_steps": 80,
+    "max_steps": 90,
     "lr_scheduler_type": "constant",
     "lr_scheduler_kwargs": null,
     "warmup_ratio": 0.0,
@@ -1987,7 +1987,7 @@
     "log_level": "passive",
     "log_level_replica": "warning",
     "log_on_each_node": true,
-    "logging_dir": "outputs/grpo/native-moving-panel-2026-12-12/qwen3-06/moving_mean_16/batch-64-rollout-128/train/runs/Dec13_06-42-21_aibox-ra3dee9944eb-5dd65f7649-8qglw",
+    "logging_dir": "outputs/grpo/native-moving-panel-2026-12-12/qwen3-06/moving_mean_16/batch-64-rollout-128/train/runs/Dec13_09-02-01_aibox-ra3dee9944eb-5dd65f7649-8qglw",
     "logging_strategy": "steps",
     "logging_first_step": false,
     "logging_steps": 1.0,
@@ -2156,8 +2156,8 @@
     "distributed_state": "Distributed environment: DistributedType.DEEPSPEED  Backend: nccl\nNum processes: 2\nProcess index: 0\nLocal process index: 0\nDevice: cuda:0\n",
     "_n_gpu": 1,
     "_setup_devices": "cuda:0",
-    "deepspeed_plugin": "DeepSpeedPlugin(hf_ds_config=<transformers.integrations.deepspeed.HfTrainerDeepSpeedConfig object at 0x7e50a43a4320>, gradient_accumulation_steps=2, gradient_clipping=1.0, zero_stage=2, is_train_batch_min=True, offload_optimizer_device='none', offload_param_device='none', offload_optimizer_nvme_path='none', offload_param_nvme_path='none', zero3_init_flag=False, zero3_save_16bit_model=False, transformer_moe_cls_names=None)",
-    "hf_deepspeed_config": "<transformers.integrations.deepspeed.HfTrainerDeepSpeedConfig object at 0x7e50a43a4320>"
+    "deepspeed_plugin": "DeepSpeedPlugin(hf_ds_config=<transformers.integrations.deepspeed.HfTrainerDeepSpeedConfig object at 0x7447b1075220>, gradient_accumulation_steps=2, gradient_clipping=1.0, zero_stage=2, is_train_batch_min=True, offload_optimizer_device='none', offload_param_device='none', offload_optimizer_nvme_path='none', offload_param_nvme_path='none', zero3_init_flag=False, zero3_save_16bit_model=False, transformer_moe_cls_names=None)",
+    "hf_deepspeed_config": "<transformers.integrations.deepspeed.HfTrainerDeepSpeedConfig object at 0x7447b1075220>"
   },
   "native-moving-panel-2026-12-12/qwen3-06/moving_mean_64_w_svd/batch-64-rollout-128/train/dataset_arguments.json": {
     "datasets": [],
@@ -2249,7 +2249,7 @@
     "adam_epsilon": 1e-08,
     "max_grad_norm": 1.0,
     "num_train_epochs": 3.0,
-    "max_steps": 80,
+    "max_steps": 90,
     "lr_scheduler_type": "constant",
     "lr_scheduler_kwargs": null,
     "warmup_ratio": 0.0,
@@ -2257,7 +2257,7 @@
     "log_level": "passive",
     "log_level_replica": "warning",
     "log_on_each_node": true,
-    "logging_dir": "outputs/grpo/native-moving-panel-2026-12-12/qwen3-06/moving_mean_64_w_svd/batch-64-rollout-128/train/runs/Dec13_06-42-21_aibox-ra3dee9944eb-5dd65f7649-8qglw",
+    "logging_dir": "outputs/grpo/native-moving-panel-2026-12-12/qwen3-06/moving_mean_64_w_svd/batch-64-rollout-128/train/runs/Dec13_09-02-01_aibox-ra3dee9944eb-5dd65f7649-8qglw",
     "logging_strategy": "steps",
     "logging_first_step": false,
     "logging_steps": 1.0,
@@ -2426,8 +2426,8 @@
     "distributed_state": "Distributed environment: DistributedType.DEEPSPEED  Backend: nccl\nNum processes: 2\nProcess index: 0\nLocal process index: 0\nDevice: cuda:0\n",
     "_n_gpu": 1,
     "_setup_devices": "cuda:0",
-    "deepspeed_plugin": "DeepSpeedPlugin(hf_ds_config=<transformers.integrations.deepspeed.HfTrainerDeepSpeedConfig object at 0x7b7de81fdca0>, gradient_accumulation_steps=2, gradient_clipping=1.0, zero_stage=2, is_train_batch_min=True, offload_optimizer_device='none', offload_param_device='none', offload_optimizer_nvme_path='none', offload_param_nvme_path='none', zero3_init_flag=False, zero3_save_16bit_model=False, transformer_moe_cls_names=None)",
-    "hf_deepspeed_config": "<transformers.integrations.deepspeed.HfTrainerDeepSpeedConfig object at 0x7b7de81fdca0>"
+    "deepspeed_plugin": "DeepSpeedPlugin(hf_ds_config=<transformers.integrations.deepspeed.HfTrainerDeepSpeedConfig object at 0x7b2c9cd0cce0>, gradient_accumulation_steps=2, gradient_clipping=1.0, zero_stage=2, is_train_batch_min=True, offload_optimizer_device='none', offload_param_device='none', offload_optimizer_nvme_path='none', offload_param_nvme_path='none', zero3_init_flag=False, zero3_save_16bit_model=False, transformer_moe_cls_names=None)",
+    "hf_deepspeed_config": "<transformers.integrations.deepspeed.HfTrainerDeepSpeedConfig object at 0x7b2c9cd0cce0>"
   },
   "native-moving-panel-2026-12-12/qwen3-17/moving_mean_16/batch-32-rollout-64/train/dataset_arguments.json": {
     "datasets": [],
