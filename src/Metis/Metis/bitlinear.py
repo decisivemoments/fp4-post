@@ -809,10 +809,17 @@ class BitLinear(nn.Module):
             mean = total / count
         return select_mean_channels(mean.to(flat.dtype), width)
 
+    def _quantize_shared_activation(self, x, mean_cache, cache_key):
+        if self.native_moving_mean_width:
+            x = x.detach().to(self.compute_dtype)
+            mean = self._native_sparse_mean(x.reshape(-1, x.shape[-1]), self.native_moving_mean_width)
+            return LinearLowbitFunction.quantize_input(x - mean) + mean
+        return LinearLowbitFunction.quantize_input(x, mean_cache=mean_cache, cache_key=cache_key)
+
     def _get_shared_quantized_input(self, x: torch.Tensor) -> torch.Tensor:
         group = getattr(self, "activation_group", None)
         if group is None:
-            return LinearLowbitFunction.quantize_input(
+            return self._quantize_shared_activation(
                 x,
                 mean_cache=self.mean_cache,
                 cache_key=f"{self.layer_name}.shared",
@@ -822,7 +829,7 @@ class BitLinear(nn.Module):
         if input_ref is not None and input_ref() is x:
             return group["quantized_input"]
 
-        quantized_input = LinearLowbitFunction.quantize_input(
+        quantized_input = self._quantize_shared_activation(
             x,
             mean_cache=group["mean_cache"],
             cache_key=f"{group['name']}.shared",

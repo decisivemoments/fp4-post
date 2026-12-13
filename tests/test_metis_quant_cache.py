@@ -11,7 +11,7 @@ from Metis.Metis.quant import (
     Cast2NVFp4e2m1BlockNOSR,
     nvfp4_nosr_qdq_compile_status,
 )
-from grpo.grpo import MetisArgs, replace_linear_with_metis
+from grpo.grpo import MetisArgs, refresh_metis_weight_versions, replace_linear_with_metis
 
 
 def test_quantize_dequantize_matches_existing_sequence():
@@ -70,6 +70,15 @@ def test_weight_cache_reuses_then_invalidates_after_parameter_update():
         layer.weight.add_(0.1)
     layer(x.detach())
     assert CountingQuant.calls == 2
+
+    # ZeRO writes through parameter storage without bumping the tensor version.
+    layer.weight.data.add_(0.1)
+    layer(x.detach())
+    assert CountingQuant.calls == 2
+
+    refresh_metis_weight_versions(layer)
+    layer(x.detach())
+    assert CountingQuant.calls == 3
 
 
 def test_mean_activation_path_uses_quantize_dequantize():

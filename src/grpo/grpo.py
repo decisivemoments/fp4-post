@@ -254,12 +254,16 @@ def set_native_fixed_profile(model, profiles, mode):
             if not torch.equal(layer_amax, amax) or (use_mean and not torch.equal(layer_mean, mean)):
                 layer.activation_group = None
 
+def refresh_metis_weight_versions(model):
+    # ZeRO can update packed parameter storage without bumping each view's version.
+    for parameter in model.parameters():
+        if parameter.requires_grad:
+            torch.autograd.graph.increment_version(parameter)
+
+
 class _DeepSpeedMetisWeightVersions(TrainerCallback):
     def on_optimizer_step(self, args, state, control, model=None, **kwargs):
-        # ZeRO can update packed parameter storage without bumping each view's version.
-        for parameter in model.parameters():
-            if parameter.requires_grad:
-                torch.autograd.graph.increment_version(parameter)
+        refresh_metis_weight_versions(model)
 
 
 logger = logging.get_logger(__name__)
@@ -727,13 +731,15 @@ def main(script_args, training_args, model_args, dataset_args):
     native_moving_width = {"moving_mean_16": 16, "moving_mean_64_w_svd": 64}.get(native_mode, 0)
     native_moving_svd = native_mode == "moving_mean_64_w_svd"
     if native_mode != "direct":
-        if not (script_args.use_metis and script_args.metis_native_fp4):
-            raise ValueError("This NVFP4 mode requires Native Metis.")
+        if not script_args.use_metis or (not script_args.metis_native_fp4 and not native_moving_svd):
+            raise ValueError("Only W-SVD with Moving Mean64 is supported on the non-native Metis path.")
         if fixed_mode and not script_args.metis_native_calibration:
             raise ValueError("Fixed NVFP4 requires a calibration file.")
         if (script_args.metis_enable_forward_svd != native_moving_svd or script_args.metis_enable_activation_svd
                 or script_args.metis_enable_backward_svd or training_args.use_vllm):
-            raise ValueError("Native mode and W-SVD settings must match with in-process rollout and direct G4.")
+            raise ValueError("Quantization mode and W-SVD settings must match with in-process rollout and direct G4.")
+        if native_moving_svd and script_args.metis_merge_rollout_weights:
+            raise ValueError("Moving Mean64 with W-SVD requires unmerged rollout weights.")
         if native_moving_svd and script_args.metis_forward_svd_rank != 64:
             raise ValueError("moving_mean_64_w_svd uses rank-64 weight SVD.")
     if script_args.metis_native_bf16_backward and not (
@@ -744,6 +750,8 @@ def main(script_args, training_args, model_args, dataset_args):
     ):
         raise ValueError("BF16 backward requires native Direct FP4 with residual paths disabled.")
     if script_args.use_metis:
+        if native_moving_svd and not script_args.metis_native_fp4:
+            print("Metis Moving Mean64 + rank-64 W-SVD uses FP4 QDQ with BF16 matmuls.")
         if script_args.metis_native_fp4:
             residual_options = (
                 script_args.metis_enable_forward_svd,

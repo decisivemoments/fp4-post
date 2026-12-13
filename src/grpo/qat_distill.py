@@ -50,6 +50,7 @@ from Metis.Metis import BitLinear
 from rollout_cuda_graph import generate_with_cuda_graph
 from grpo import (   # 复用 grpo.py 里已有的工具函数
     MetisArgs,
+    refresh_metis_weight_versions,
     replace_model_with_metis,
     print_and_save_args,
 )
@@ -209,6 +210,7 @@ class QATScriptArguments(ScriptArguments):
     teacher_cache_rescore_full_vocab: bool = field(default=False)
     teacher_cache_wait_seconds: int = field(default=900)
     teacher_cache_source_microbatch: int = field(default=0)
+    teacher_cache_source_world_size: int = field(default=0)
     resume_source_accumulation: int = field(default=0)
     check_finite_updates: bool = field(default=False)
     diagnostic_updates: int = field(default=0)
@@ -627,14 +629,19 @@ def main(args: QATScriptArguments, model_args: ModelConfig, dataset_args: Datase
         raise ValueError('QAT checkpoint steps and save interval must be positive.')
     set_seed(args.seed)
     rescore_cached = args.teacher_cache_rescore_full_vocab
-    if rescore_cached and (not args.teacher_cache_read_only or args.kl_top_k > 0):
-        raise ValueError("Full-vocabulary rescoring requires a read-only teacher cache and nonpositive kl_top_k.")
+    if rescore_cached and (not args.teacher_cache_dir or args.kl_top_k > 0):
+        raise ValueError("Full-vocabulary rescoring requires a teacher cache and nonpositive kl_top_k.")
     if args.teacher_cache_dir and args.kl_top_k <= 0 and not rescore_cached:
         raise ValueError("The shared teacher cache requires a positive kl_top_k.")
     if args.teacher_cache_read_only and (not args.teacher_cache_dir or args.teacher_cache_wait_seconds <= 0):
         raise ValueError("A read-only teacher cache needs a directory and a positive wait timeout.")
     microbatch = args.per_device_train_batch_size
     source_microbatch = args.teacher_cache_source_microbatch or microbatch
+    source_world_size = args.teacher_cache_source_world_size or accelerator.num_processes
+    if args.teacher_cache_source_world_size < 0 or (
+        source_world_size != accelerator.num_processes and not args.teacher_cache_read_only
+    ):
+        raise ValueError("Changing a teacher cache's source world size requires a read-only cache.")
     if source_microbatch != microbatch and (
         not args.teacher_cache_read_only or microbatch < 1 or source_microbatch % microbatch
     ):
@@ -689,7 +696,7 @@ def main(args: QATScriptArguments, model_args: ModelConfig, dataset_args: Datase
             device_map="cpu",
         )
         teacher_model.eval()
-        if args.teacher_cuda_graph and not rescore_cached:
+        if args.teacher_cuda_graph and not args.teacher_cache_read_only:
             if teacher_model.config.model_type not in {"qwen2", "qwen3"} or accelerator.device.type != "cuda":
                 raise ValueError("Teacher CUDA Graph requires a Qwen2 or Qwen3 teacher on a CUDA-compatible device.")
             teacher_graph_stats = {"replays": 0, "disabled": False, "failure": None}
@@ -887,10 +894,10 @@ def main(args: QATScriptArguments, model_args: ModelConfig, dataset_args: Datase
             cache_rows = None
             if args.teacher_cache_dir:
                 cache_step, cache_rank = step, accelerator.process_index
-                if source_microbatch != microbatch:
+                if source_microbatch != microbatch or source_world_size != accelerator.num_processes:
                     start = (step * accelerator.num_processes + cache_rank) * microbatch
                     source_batch, first_row = divmod(start, source_microbatch)
-                    cache_step, cache_rank = divmod(source_batch, accelerator.num_processes)
+                    cache_step, cache_rank = divmod(source_batch, source_world_size)
                     responses = args.num_responses_per_prompt
                     cache_rows = slice(first_row * responses, (first_row + microbatch) * responses)
                 cache_path = Path(args.teacher_cache_dir) / f"e{epoch}-b{cache_step}-r{cache_rank}.pt"
@@ -933,28 +940,26 @@ def main(args: QATScriptArguments, model_args: ModelConfig, dataset_args: Datase
                         response_mask,
                     ], dim=1)
 
-                    # Teacher full-forward
-                    teacher_out = teacher_model(input_ids=full_ids, attention_mask=full_mask)
-                    teacher_logits_full = teacher_out.logits[:, S_p - 1 : S_p + S_r - 1, :]  # (B*N, S_r, V)
-
-                    # ── 根据 top_k 决定保存全量还是 top-k ──
-                    if top_k > 0:
-                        # 只保存 top-k 的 logits 和 indices
-                        teacher_topk_logits, teacher_topk_indices = teacher_logits_full.topk(
-                            top_k, dim=-1
-                        )  # (B*N, S_r, K), (B*N, S_r, K)
-                        teacher_topk_logits = teacher_topk_logits.clone()
-                        teacher_topk_indices = teacher_topk_indices.clone()
-                        teacher_logits_full = None  # 不保存全量
+                    if rescore_cached:
+                        # Publish tokens and masks, then rescore the trajectory below.
+                        teacher_topk_logits = full_ids.new_empty(0)
+                        teacher_topk_indices = full_ids.new_empty(0)
                     else:
-                        # 保存全量 logits
-                        teacher_logits_full = teacher_logits_full.detach().clone()
-                        teacher_topk_logits = None
-                        teacher_topk_indices = None
+                        teacher_out = teacher_model(input_ids=full_ids, attention_mask=full_mask)
+                        teacher_logits_full = teacher_out.logits[:, S_p - 1 : S_p + S_r - 1, :]
+                        if top_k > 0:
+                            teacher_topk_logits, teacher_topk_indices = teacher_logits_full.topk(top_k, dim=-1)
+                            teacher_topk_logits = teacher_topk_logits.clone()
+                            teacher_topk_indices = teacher_topk_indices.clone()
+                            teacher_logits_full = None
+                        else:
+                            teacher_logits_full = teacher_logits_full.detach().clone()
+                            teacher_topk_logits = None
+                            teacher_topk_indices = None
+                        del teacher_out
 
                     if not args.keep_teacher_on_device:
                         teacher_model.to("cpu")
-                    del teacher_out
                     if not args.keep_teacher_on_device:
                         torch.cuda.empty_cache()
                 if cache_path is not None:
@@ -1060,6 +1065,8 @@ def main(args: QATScriptArguments, model_args: ModelConfig, dataset_args: Datase
 
                 optimizer.step()
                 if accelerator.sync_gradients and not accelerator.optimizer_step_was_skipped:
+                    if args.use_metis and args.metis_cache_quantized_weight and accelerator.state.deepspeed_plugin:
+                        refresh_metis_weight_versions(student_model)
                     scheduler.step()
                 optimizer.zero_grad()
 
