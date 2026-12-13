@@ -132,58 +132,24 @@ if [[ "$action" == select ]]; then select_snapshot "$(selection_dir "${5:?Pass a
 [[ "$action" == run && -n ${TMUX:-} ]]
 exec >> "$root/$role.log" 2>&1
 log() { printf '%s node=%s %s\n' "$(date -Is)" "$(hostname)" "$*"; }
-paused_pid=
-on_exit() {
-    local status=$?
-    if [[ -n "$paused_pid" ]] && kill -CONT "$paused_pid" 2>/dev/null; then
-        log "resumed $predecessor"
-    fi
-    log "queue-exit status=$status"
-}
-trap on_exit EXIT
+trap 'status=$?; log "queue-exit status=$status"' EXIT
 trap 'exit 129' HUP
 trap 'exit 130' INT
 trap 'exit 143' TERM
 preflight
 
-wait_for_small_evaluations() {
-    local dispatcher small_child status previous_log
-    dispatcher=$(tmux display-message -p -t "$predecessor" '#{pane_pid}') || return
-    previous_log="$previous/dual-host-heldout-2026-12-13/$role.log"
-    if [[ "$role" == post1 ]]; then
-        grep -q 'start Qwen2.5-Math-1.5B' "$previous_log" || return 1
-        if grep -q 'start Qwen2.5-Math-7B' "$previous_log"; then return 1; fi
-        small_child=$(ps -ww -o pid=,args= --ppid "$dispatcher" | awk '/run_ppu_qad_heldout.sh/ {print $1}') || return
-        [[ "$small_child" =~ ^[0-9]+$ ]] || return 1
-    else
-        tmux has-session -t '=qad-test-large-priority-20261213' 2>/dev/null || return 1
-        if grep -q 'start Qwen3-4B-Instruct-2507' "$previous_log"; then return 1; fi
+log "waiting for both held-out evaluation queues; small-model order: ${models[*]}"
+while tmux has-session -t "=$predecessor" 2>/dev/null; do sleep 30; done
+for evaluate_role in post1 test; do
+    evaluate_log="$previous/dual-host-heldout-2026-12-13/$evaluate_role.log"
+    until status=$(grep -E 'queue-exit status=[0-9]+$' "$evaluate_log" | tail -1) && [[ -n "$status" ]]; do
+        sleep 30
+    done
+    if [[ "$status" != *'queue-exit status=0' ]]; then
+        log "held-out evaluation exited with an error: $status"
+        exit 1
     fi
-
-    # A separate tmux session resumes the dispatcher if this queue is killed.
-    tmux new-session -d -s "qad-grpo-resume-$role-$$" bash -c '
-        while kill -0 "$1" 2>/dev/null; do sleep 15; done
-        if [[ $(tmux display-message -p -t "$3" "#{pane_pid}" 2>/dev/null) == "$2" ]]; then
-            kill -CONT "$2" 2>/dev/null || true
-        fi
-    ' _ "$$" "$dispatcher" "$predecessor" || return
-    # Park only the dispatcher. The current small-model evaluation runs to completion.
-    kill -STOP "$dispatcher" || return
-    paused_pid=$dispatcher
-    log "parked $predecessor before the large-model evaluation"
-    if [[ "$role" == post1 ]]; then
-        while status=$(ps -o stat= -p "$small_child") && [[ "$status" != *Z* ]]; do sleep 15; done
-    else
-        while tmux has-session -t '=qad-test-large-priority-20261213' 2>/dev/null; do sleep 15; done
-    fi
-    return 0
-}
-
-log "small-model priority: ${models[*]}; conditional large model: $large_model"
-if ! wait_for_small_evaluations; then
-    log "waiting for $predecessor to finish"
-    while tmux has-session -t "=$predecessor" 2>/dev/null; do sleep 30; done
-fi
+done
 until ppu-smi | grep -F 'No running processes found' >/dev/null; do sleep 15; done
 log 'eight PPUs available'
 
@@ -280,7 +246,14 @@ done
 
 # Leave two hours for a large-model arm and its four evaluation points.
 deadline=$(date -d '2026-12-14T10:00:00+08:00' +%s)
-if (( $(date +%s) + 7200 <= deadline )); then
+cutoff=$((deadline - 7200))
+printf '%s\n' "$failed" > "$root/$role-small.done.tmp"
+mv "$root/$role-small.done.tmp" "$root/$role-small.done"
+while (( $(date +%s) <= cutoff )); do
+    if [[ -s "$root/post1-small.done" && -s "$root/test-small.done" ]]; then break; fi
+    sleep 30
+done
+if (( $(date +%s) <= cutoff )) && grep -qx 0 "$root/post1-small.done" && grep -qx 0 "$root/test-small.done"; then
     if run_model "$large_model" "fixed_direct_g4-50 fixed-budget fixed-budget"; then
         log "model=$large_model completed"
     else
@@ -288,6 +261,6 @@ if (( $(date +%s) + 7200 <= deadline )); then
         failed=1
     fi
 else
-    log "model=$large_model skipped; less than two hours before 10:00 CST"
+    log "model=$large_model skipped; both small-model queues must succeed by 08:00 Beijing time"
 fi
 exit "$failed"
