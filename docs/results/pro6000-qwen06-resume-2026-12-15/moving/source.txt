@@ -1,0 +1,5 @@
+source_snapshot=/home/zhangjunyi/pro/fp4-post/outputs/grpo/native-moving-panel-2026-12-12/code-panel
+resume_checkpoint=/home/zhangjunyi/pro/fp4-post/outputs/grpo/native-moving-panel-2026-12-12/qwen3-06/moving_mean_64_w_svd/resume-100-to-2253-micro32/batch-32-rollout-128/train/checkpoint-200
+resume_metadata_override=save_steps:100->10
+b6454f4c97bacaa31794fb4444f81d4d3088951efc5d97f971a94fe005a72ddb  /home/zhangjunyi/pro/fp4-post/outputs/grpo/native-moving-panel-2026-12-12/qwen3-06/moving_mean_64_w_svd/resume-200-to-2253-save10/launch.sh
+132765a67be95da98dfca4adb8d671a407067a13853fb8e5abb9af0c9612a69f  /home/zhangjunyi/pro/fp4-post/outputs/grpo/native-moving-panel-2026-12-12/qwen3-06/moving_mean_64_w_svd/resume-200-to-2253-save10/checkpoint-guard.py

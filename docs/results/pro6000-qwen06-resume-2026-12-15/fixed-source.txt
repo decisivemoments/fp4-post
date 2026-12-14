@@ -1,0 +1,4 @@
+baseline 3201a3caf54b7eb696832e28e460f1bd71e66f2e, calibration 52af68a + patch_snapshot.py and fixed_svd.py
+baseline=/home/zhangjunyi/pro/fp4-post/outputs/grpo/native-moving-panel-2026-12-12/code-panel
+calibration=/home/zhangjunyi/pro/fp4-post/outputs/grpo/qwen06-step0-quality-2026-12-14
+checkpoint=/home/zhangjunyi/pro/fp4-post/outputs/grpo/native-moving-panel-2026-12-12/qwen3-06/moving_mean_64_w_svd/resume-200-to-2253-save10/batch-32-rollout-128/train/checkpoint-200

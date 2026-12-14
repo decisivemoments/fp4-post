@@ -1,0 +1,33 @@
+Fixed SVD recipe=mean64 projections=196 groups=112 profile_sha256=48231fdc8b77bef41c11708e857ffb39c0a19906616e343255659d393d6f8151
+Traceback (most recent call last):
+  File "/cfs/users/zhangjunyi/fp4-post-outputs/grpo/qwen06-fixed-svd-200-450-2026-12-14/smoke.py", line 21, in <module>
+    out, tokens, valid, _ = generate(model, tokenizer, inputs, 32, 42, tap)
+                            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/cfs/users/zhangjunyi/fp4-post-outputs/grpo/qwen06-fixed-svd-200-450-2026-12-14/code/qwen06_step0_panel.py", line 52, in generate
+    out = generate_with_cuda_graph(model.eval(), model.generate, set_mean_phase=phase, **inputs,
+          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/cfs/users/zhangjunyi/fp4-post-outputs/grpo/qwen06-fixed-svd-200-450-2026-12-14/code/src/grpo/rollout_cuda_graph.py", line 98, in generate_with_cuda_graph
+    return generate(*args, **{**kwargs, "cache_implementation": "static", "disable_compile": True})
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/local/lib/python3.12/dist-packages/torch/utils/_contextlib.py", line 124, in decorate_context
+    return func(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^
+  File "/cfs/users/zhangjunyi/fp4-post-outputs/grpo/qwen06-fixed-svd-200-450-2026-12-14/code/.conda-fp4/lib/python3.12/site-packages/transformers/generation/utils.py", line 2566, in generate
+    result = decoding_method(
+             ^^^^^^^^^^^^^^^^
+  File "/cfs/users/zhangjunyi/fp4-post-outputs/grpo/qwen06-fixed-svd-200-450-2026-12-14/code/.conda-fp4/lib/python3.12/site-packages/transformers/generation/utils.py", line 2786, in _sample
+    outputs = self(**model_inputs, return_dict=True)
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/local/lib/python3.12/dist-packages/torch/nn/modules/module.py", line 1779, in _wrapped_call_impl
+    return self._call_impl(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/local/lib/python3.12/dist-packages/torch/nn/modules/module.py", line 1885, in _call_impl
+    return inner()
+           ^^^^^^^
+  File "/usr/local/lib/python3.12/dist-packages/torch/nn/modules/module.py", line 1812, in inner
+    args_kwargs_result = hook(self, args, kwargs)  # type: ignore[misc]
+                         ^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/cfs/users/zhangjunyi/fp4-post-outputs/grpo/qwen06-fixed-svd-200-450-2026-12-14/fixed_svd.py", line 39, in align_positions
+    if ids is None or mask is None or mask.ndim != 2 or mask.shape != ids.shape:
+                                      ^^^^^^^^^
+AttributeError: 'dict' object has no attribute 'ndim'

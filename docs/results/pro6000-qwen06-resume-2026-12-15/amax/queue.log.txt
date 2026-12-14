@@ -1,0 +1,3 @@
+2026-12-14T13:05:56+08:00 train GPUs=6,7 fixed_svd=amax profile=/cfs/users/zhangjunyi/fp4-post-outputs/grpo/qwen06-fixed-svd-200-450-2026-12-14/profile.pt
+2026-12-14T13:05:56+08:00 start /cfs/users/zhangjunyi/fp4-post-models/Qwen3-0.6B moving_mean_64_w_svd microbatch=32 rollout_per_rank=128 gpus=6,7
+2026-12-14T22:42:02+08:00 complete microbatch=32

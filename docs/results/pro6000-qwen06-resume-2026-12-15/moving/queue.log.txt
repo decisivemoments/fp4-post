@@ -1,0 +1,2 @@
+2026-12-13T22:49:48+08:00 start /cfs/users/zhangjunyi/fp4-post-models/Qwen3-0.6B moving_mean_64_w_svd microbatch=32 rollout_per_rank=128 gpus=3,4
+2026-12-14T13:03:11+08:00 failed microbatch=32 status=1

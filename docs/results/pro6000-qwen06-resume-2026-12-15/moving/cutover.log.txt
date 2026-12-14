@@ -1,0 +1,2 @@
+2026-12-13T22:49:44+08:00 cutover from pid=1824775 workers=1824785 1824786
+2026-12-13T22:49:48+08:00 launched train=qwen06-moving64-svd-save10 guard=qwen06-moving64-svd-checkpoint-guard

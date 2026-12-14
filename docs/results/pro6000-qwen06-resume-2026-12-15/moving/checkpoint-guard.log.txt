@@ -1,0 +1,62 @@
+2026-12-13T22:49:48+08:00 watching /home/zhangjunyi/pro/fp4-post/outputs/grpo/native-moving-panel-2026-12-12/qwen3-06/moving_mean_64_w_svd/resume-200-to-2253-save10/batch-32-rollout-128/train, 2 ranks, interval 30s
+2026-12-13T23:17:48+08:00 confirmed checkpoint-210
+2026-12-13T23:45:20+08:00 confirmed checkpoint-220
+2026-12-13T23:45:20+08:00 removed checkpoint-210 after checkpoint-220
+2026-12-14T00:13:22+08:00 confirmed checkpoint-230
+2026-12-14T00:13:22+08:00 removed checkpoint-220 after checkpoint-230
+2026-12-14T00:41:24+08:00 confirmed checkpoint-240
+2026-12-14T00:41:24+08:00 removed checkpoint-230 after checkpoint-240
+2026-12-14T01:09:26+08:00 confirmed checkpoint-250
+2026-12-14T01:09:26+08:00 removed checkpoint-240 after checkpoint-250
+2026-12-14T01:37:28+08:00 confirmed checkpoint-260
+2026-12-14T01:37:28+08:00 removed checkpoint-250 after checkpoint-260
+2026-12-14T02:06:00+08:00 confirmed checkpoint-270
+2026-12-14T02:06:00+08:00 removed checkpoint-260 after checkpoint-270
+2026-12-14T02:34:32+08:00 confirmed checkpoint-280
+2026-12-14T02:34:33+08:00 removed checkpoint-270 after checkpoint-280
+2026-12-14T03:02:34+08:00 confirmed checkpoint-290
+2026-12-14T03:02:35+08:00 removed checkpoint-280 after checkpoint-290
+2026-12-14T03:30:06+08:00 confirmed checkpoint-300
+2026-12-14T03:30:06+08:00 removed checkpoint-290 after checkpoint-300
+2026-12-14T03:59:08+08:00 confirmed checkpoint-310
+2026-12-14T04:29:40+08:00 confirmed checkpoint-320
+2026-12-14T04:29:41+08:00 removed checkpoint-310 after checkpoint-320
+2026-12-14T04:59:43+08:00 confirmed checkpoint-330
+2026-12-14T04:59:44+08:00 removed checkpoint-320 after checkpoint-330
+2026-12-14T05:30:47+08:00 confirmed checkpoint-340
+2026-12-14T05:30:47+08:00 removed checkpoint-330 after checkpoint-340
+2026-12-14T06:01:20+08:00 confirmed checkpoint-350
+2026-12-14T06:01:20+08:00 removed checkpoint-340 after checkpoint-350
+2026-12-14T06:31:53+08:00 confirmed checkpoint-360
+2026-12-14T06:31:54+08:00 removed checkpoint-350 after checkpoint-360
+2026-12-14T07:01:56+08:00 confirmed checkpoint-370
+2026-12-14T07:01:57+08:00 removed checkpoint-360 after checkpoint-370
+2026-12-14T07:32:29+08:00 confirmed checkpoint-380
+2026-12-14T07:32:30+08:00 removed checkpoint-370 after checkpoint-380
+2026-12-14T08:03:03+08:00 confirmed checkpoint-390
+2026-12-14T08:03:04+08:00 removed checkpoint-380 after checkpoint-390
+2026-12-14T08:33:36+08:00 confirmed checkpoint-400
+2026-12-14T08:33:37+08:00 removed checkpoint-390 after checkpoint-400
+2026-12-14T09:06:10+08:00 confirmed checkpoint-410
+2026-12-14T09:39:43+08:00 confirmed checkpoint-420
+2026-12-14T09:39:44+08:00 removed checkpoint-410 after checkpoint-420
+2026-12-14T10:13:48+08:00 confirmed checkpoint-430
+2026-12-14T10:13:48+08:00 removed checkpoint-420 after checkpoint-430
+2026-12-14T10:47:22+08:00 confirmed checkpoint-440
+2026-12-14T10:47:23+08:00 removed checkpoint-430 after checkpoint-440
+2026-12-14T11:21:26+08:00 confirmed checkpoint-450
+2026-12-14T11:21:27+08:00 removed checkpoint-440 after checkpoint-450
+2026-12-14T11:55:00+08:00 confirmed checkpoint-460
+2026-12-14T11:55:01+08:00 removed checkpoint-450 after checkpoint-460
+2026-12-14T12:29:05+08:00 confirmed checkpoint-470
+2026-12-14T12:29:06+08:00 removed checkpoint-460 after checkpoint-470
+2026-12-14T13:02:39+08:00 confirmed checkpoint-480
+2026-12-14T13:02:40+08:00 removed checkpoint-470 after checkpoint-480
+Traceback (most recent call last):
+  File "/home/zhangjunyi/pro/fp4-post/outputs/grpo/native-moving-panel-2026-12-12/qwen3-06/moving_mean_64_w_svd/resume-200-to-2253-save10/checkpoint-guard.py", line 107, in <module>
+    main()
+  File "/home/zhangjunyi/pro/fp4-post/outputs/grpo/native-moving-panel-2026-12-12/qwen3-06/moving_mean_64_w_svd/resume-200-to-2253-save10/checkpoint-guard.py", line 103, in main
+    guard(args.output, args.ranks, args.final_step, args.interval)
+  File "/home/zhangjunyi/pro/fp4-post/outputs/grpo/native-moving-panel-2026-12-12/qwen3-06/moving_mean_64_w_svd/resume-200-to-2253-save10/checkpoint-guard.py", line 88, in guard
+    time.sleep(interval)
+KeyboardInterrupt
