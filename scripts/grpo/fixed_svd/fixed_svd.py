@@ -5,8 +5,8 @@ from pathlib import Path
 import torch
 
 
-def install(model, linear, recipe, profile_path):
-    if recipe not in ('mean64', 'amax'):
+def install(model, linear, recipe, profile_path, *, width=64):
+    if recipe not in ('amax', f'mean{width}'):
         raise ValueError(recipe)
     profile = torch.load(profile_path, map_location='cpu', weights_only=True)
     used = set()
@@ -18,12 +18,12 @@ def install(model, linear, recipe, profile_path):
         assert layer.s.numel() == 64
         key = name.replace('.k_proj', '.q_proj').replace('.v_proj', '.q_proj').replace('.up_proj', '.gate_proj')
         mean, raw, centered = profile[key]
-        assert mean.shape == (layer.vlinear.in_features,) and (mean != 0).sum() == 64
-        peak = centered if recipe == 'mean64' else raw
+        assert mean.shape == (layer.vlinear.in_features,) and (width == 'all' or (mean != 0).sum() == width)
+        peak = centered if recipe != 'amax' else raw
         assert torch.isfinite(mean).all() and torch.isfinite(peak) and peak > 0
         weight = layer.warmup_linear.weight
         layer.native_fixed_amax = peak.to(device=weight.device, dtype=layer.compute_dtype)
-        layer.native_fixed_mean = mean.to(device=weight.device, dtype=layer.compute_dtype) if recipe == 'mean64' else None
+        layer.native_fixed_mean = mean.to(device=weight.device, dtype=layer.compute_dtype) if recipe != 'amax' else None
         layer.native_moving_mean_width = 0
         used.add(key)
         n += 1
