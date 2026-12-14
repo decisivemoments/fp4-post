@@ -90,7 +90,7 @@ def trajectories(model, tok, rows, completion_limit):
     return dict(tokens=tokens, mask=mask, width=width, valid=valid.cpu(), ids=ids)
 
 
-def calibration(model, quant_layers, batches):
+def calibration(model, quant_layers, batches, *, extra_widths=()):
     stats = defaultdict(list)
     current = {}
 
@@ -121,8 +121,9 @@ def calibration(model, quant_layers, batches):
         rms = (sum(record[1] for record in records) / count).sqrt().clamp_min(1e-12)
         peaks = torch.stack([record[2] for record in records]).amax(0)
         means = {None: torch.zeros_like(mean), "all": mean}
-        for key, scores in (("bias16", mean.abs()), ("peak16", peaks)):
-            keep = scores.topk(16).indices
+        for key, scores, width in [("bias16", mean.abs(), 16), ("peak16", peaks, 16),
+                                   *((f"bias{k}", mean.abs(), k) for k in extra_widths)]:
+            keep = scores.topk(width).indices
             means[key] = torch.zeros_like(mean).scatter(0, keep, mean[keep])
         profiles[name] = {"means": means, "rms": rms, "peaks": peaks, "bounds": {},
                           "peak_channels": peaks.topk(16).indices}
@@ -221,7 +222,7 @@ class AblationLinear(torch.nn.Module):
         return projection.reshape(*value.shape[:-1], self.weight.shape[0])
 
 
-def inspect_inputs(model, selected, profile, batch, label, token_ids, modes):
+def inspect_inputs(model, selected, profile, batch, label, token_ids, modes, *, backends=("qdq", "native")):
     captures = defaultdict(dict)
     phase = ["full"]
     width = batch["width"]
@@ -300,7 +301,7 @@ def inspect_inputs(model, selected, profile, batch, label, token_ids, modes):
                 if bypass is not None:
                     residual = x.index_fill(-1, bypass, 0)
                 residual, rows = conditioned(residual, bound, mode == "dynamic_anchor_control")
-                for backend in ("qdq", "native"):
+                for backend in backends:
                     restored = reconstruct(residual, backend)[:rows]
                     center = restored if offset is None else restored + offset.float()
                     if bypass is not None:
