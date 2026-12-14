@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 d=$(realpath "$1")
-src=outputs/grpo/qwen06-svd200-width-2026-12-14
+src=outputs/grpo/qwen06-direct200-width-2026-12-14
 test ! -e "$d/code"
 test -f "$src/calibrated"
 cp -a "$src/code" "$d/"
