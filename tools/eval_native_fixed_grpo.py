@@ -59,8 +59,17 @@ def load_eval_model(model_path, checkpoint, mode, calibration):
     model = AutoModelForCausalLM.from_pretrained(model_path, dtype=torch.bfloat16,
                                                 local_files_only=True).cuda().eval()
     if mode != "bf16":
-        model = replace_model_with_metis(model, MetisArgs(native_fp4=True, enable_forward_svd=False,
-                                                         enable_activation_svd=False, enable_backward_svd=False)).eval()
+        moving_svd = mode == "moving_mean_64_w_svd"
+        svd_options = dict(forward_svd_rank=64, cache_quantized_weight=False) if moving_svd else {}
+        metis_args = MetisArgs(native_fp4=True, enable_forward_svd=moving_svd,
+                              enable_activation_svd=False, enable_backward_svd=False, **svd_options)
+        model = replace_model_with_metis(model, metis_args).eval()
+        if moving_svd:
+            layers = [layer for layer in model.modules() if isinstance(layer, BitLinear)]
+            if not layers or not all(hasattr(layer, "native_moving_mean_width") for layer in layers):
+                raise RuntimeError("The model snapshot does not support native moving mean")
+            for layer in layers:
+                layer.native_moving_mean_width = 64
     if checkpoint is not None:
         if mode == "bf16":
             load_dense_training_checkpoint(model, checkpoint)
@@ -85,7 +94,7 @@ def main():
     parser.add_argument("--checkpoint", type=Path)
     parser.add_argument("--calibration", type=Path)
     parser.add_argument("--mode", choices=("bf16", "direct", "fixed", "fixed_mean_bias16",
-                                           "dynamic_local_mean_16", *BYPASS_MODES),
+                                           "dynamic_local_mean_16", "moving_mean_64_w_svd", *BYPASS_MODES),
                         required=True)
     parser.add_argument("--shard", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
@@ -105,6 +114,9 @@ def main():
     parser.add_argument("--capture-token-distributions", action="store_true",
                         help="Save each sampled token's log-probability and the sampling entropy in nats.")
     args = parser.parse_args()
+    moving_svd = args.mode == "moving_mean_64_w_svd"
+    if moving_svd and not args.cuda_graph:
+        parser.error("Moving Mean64 with W-SVD requires --cuda-graph")
     if (args.mode.startswith("fixed") or args.mode in BYPASS_MODES) and args.calibration is None:
         parser.error("--calibration is required for fixed-scale and bypass modes")
     if args.mode in BYPASS_MODES:
@@ -153,6 +165,10 @@ def main():
         max_new_tokens=args.max_new_tokens, do_sample=True, temperature=1.0, top_p=1.0, top_k=0,
         use_cache=True,
     )
+    generation_options = {}
+    if moving_svd:
+        # Transformers otherwise replaces values equal to library defaults with model defaults.
+        generation_options["use_model_defaults"] = False
 
     args.output.parent.mkdir(parents=True, exist_ok=True)
     timing_path = args.output.with_suffix(".batches.jsonl")
@@ -165,6 +181,11 @@ def main():
 
     def generate(**kwargs):
         if args.cuda_graph:
+            if moving_svd:
+                def set_mean_phase(phase):
+                    BitLinear.rollout_mean_phase = phase
+
+                return generate_with_cuda_graph(model, model.generate, set_mean_phase=set_mean_phase, **kwargs)
             return generate_with_cuda_graph(model, model.generate, **kwargs)
         return model.generate(**kwargs)
 
@@ -176,7 +197,7 @@ def main():
             solutions = [table["solution"][i].as_py() for i in batch_ids for _ in range(args.generations)]
             inputs = tokenizer.apply_chat_template(prompts, tokenize=True, return_dict=True, return_tensors="pt",
                                                    padding=True, add_generation_prompt=True).to("cuda")
-            kwargs = dict(**inputs, generation_config=config)
+            kwargs = dict(**inputs, generation_config=config, **generation_options)
             token_stats = None
             if args.capture_token_distributions:
                 from rollout_token_stats import RolloutTokenStats
