@@ -12,6 +12,7 @@ from qwen06_step0_panel import MODEL, generate, phase, positions, table, tokeniz
 
 ROOT = Path(sys.argv[1])
 CK = ROOT/'checkpoint-200'
+DIRECT = (ROOT/'direct').is_file()
 SOURCE = ROOT/'calibration.pt'
 WIDTHS = ('0','16','32','64','all')
 
@@ -62,12 +63,33 @@ def calibrate():
         torch.save(profile, ROOT/f'k{w}.pt')
 
 
+@torch.no_grad()
+def merged_direct():
+    from safetensors.torch import load_file
+    from convert_bitlinear_to_standard import convert_state_dict
+    from eval_native_fixed_grpo import MetisArgs, replace_model_with_metis
+    model, tok = load_eval_model(MODEL, None, 'bf16', None)
+    state = load_file(CK/'model.safetensors', device='cuda:0')
+    assert sum(k.endswith('.ulinear.weight') for k in state) == 196
+    torch.backends.cuda.matmul.allow_tf32 = False
+    dense = convert_state_dict(state, target_dtype=torch.bfloat16, verbose=False)
+    model.load_state_dict(dense, strict=True)
+    args = MetisArgs(native_fp4=True, enable_forward_svd=False, enable_activation_svd=False,
+                     enable_backward_svd=False, cache_quantized_weight=False)
+    model = replace_model_with_metis(model, args).eval()
+    layers = {k:m for k,m in model.named_modules() if isinstance(m, BitLinear)}
+    assert len(layers)==196 and all(not m.is_svd_quant and torch.equal(
+        m.warmup_linear.weight, dense[k+'.weight']) for k,m in layers.items())
+    print('Direct FP4 verified 196 merged projections', len(dense))
+    return model, tok
+
+
 def load(w):
     assert w in WIDTHS and json.loads((CK/'trainer_state.json').read_text())['global_step'] == 200
     torch.manual_seed(42)
-    model, tok = load_eval_model(MODEL, CK, 'moving_mean_64_w_svd', None)
+    model, tok = merged_direct() if DIRECT else load_eval_model(MODEL, CK, 'moving_mean_64_w_svd', None)
     install(model, BitLinear, 'amax' if w == '0' else 'mean'+w, ROOT/f'k{w}.pt',
-            width=w if w == 'all' else int(w))
+            width=w if w == 'all' else int(w), svd=not DIRECT)
     return model, tok
 
 
@@ -118,7 +140,7 @@ def downstream(w, task, dest, batch):
 
     panel.load_eval_model = lambda *args: load(w)
     panel.generate_with_cuda_graph = timed
-    sys.argv = [sys.argv[0], '--model', str(MODEL), '--checkpoint', str(CK), '--mode', 'svd_k'+w,
+    sys.argv = [sys.argv[0], '--model', str(MODEL), '--checkpoint', str(CK), '--mode', ('direct_k' if DIRECT else 'svd_k')+w,
                 '--calibration', str(ROOT/f'k{w}.pt'), '--datasets', task, '--batch', batch,
                 '--dataset-manifest','outputs/assets/thesis-downstream-evalscope-1.15.1/manifest.json',
                 '--output',str(dest)]

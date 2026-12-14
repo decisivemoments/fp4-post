@@ -5,7 +5,7 @@ from pathlib import Path
 import torch
 
 
-def install(model, linear, recipe, profile_path, *, width=64):
+def install(model, linear, recipe, profile_path, *, width=64, svd=True):
     if recipe not in ('amax', f'mean{width}'):
         raise ValueError(recipe)
     profile = torch.load(profile_path, map_location='cpu', weights_only=True)
@@ -14,11 +14,12 @@ def install(model, linear, recipe, profile_path, *, width=64):
     for name, layer in model.named_modules():
         if not isinstance(layer, linear):
             continue
-        assert layer.is_svd_quant and layer.vlinear.native_fp4 and layer.warmup_linear.native_fp4
-        assert layer.s.numel() == 64
+        assert layer.is_svd_quant == svd and layer.warmup_linear.native_fp4
+        if svd:
+            assert layer.vlinear.native_fp4 and layer.s.numel() == 64
         key = name.replace('.k_proj', '.q_proj').replace('.v_proj', '.q_proj').replace('.up_proj', '.gate_proj')
         mean, raw, centered = profile[key]
-        assert mean.shape == (layer.vlinear.in_features,) and (width == 'all' or (mean != 0).sum() == width)
+        assert mean.shape == (layer.warmup_linear.in_features,) and (width == 'all' or (mean != 0).sum() == width)
         peak = centered if recipe != 'amax' else raw
         assert torch.isfinite(mean).all() and torch.isfinite(peak) and peak > 0
         weight = layer.warmup_linear.weight
@@ -28,7 +29,7 @@ def install(model, linear, recipe, profile_path, *, width=64):
         used.add(key)
         n += 1
     assert n == 196 and used == set(profile) and len(used) == 112
-    print(f'Fixed SVD recipe={recipe} projections={n} groups={len(used)} '
+    print(f'Fixed svd={svd} recipe={recipe} projections={n} groups={len(used)} '
           f'profile_sha256={sha256(Path(profile_path).read_bytes()).hexdigest()}', flush=True)
 
     def align_positions(module, args, kwargs):
