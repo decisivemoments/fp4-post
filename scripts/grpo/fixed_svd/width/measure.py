@@ -11,7 +11,8 @@ from fixed_svd import install
 from qwen06_step0_panel import MODEL, generate, phase, positions, table, tokenize
 
 ROOT = Path(sys.argv[1])
-CK = ROOT/'checkpoint-200'
+STEP0 = (ROOT/'step0').exists()
+CK = None if STEP0 else ROOT/'checkpoint-200'
 DIRECT = (ROOT/'direct').is_file()
 SOURCE = ROOT/'calibration.pt'
 WIDTHS = ('0','16','32','64','all')
@@ -84,17 +85,33 @@ def merged_direct():
     return model, tok
 
 
-def load(w):
-    assert w in WIDTHS and json.loads((CK/'trainer_state.json').read_text())['global_step'] == 200
+def recipe(label):
+    if STEP0:
+        if label == 'bf16':
+            return label, None
+        branch, width = label.split('_k')
+        assert branch in ('direct', 'svd') and width in WIDTHS
+        return branch, width
+    assert label in WIDTHS and json.loads((CK/'trainer_state.json').read_text())['global_step'] == 200
+    return ('direct' if DIRECT else 'svd'), label
+
+
+def load(label):
+    branch, w = recipe(label)
     torch.manual_seed(42)
-    model, tok = merged_direct() if DIRECT else load_eval_model(MODEL, CK, 'moving_mean_64_w_svd', None)
+    if branch == 'bf16':
+        return load_eval_model(MODEL, None, 'bf16', None)
+    if branch == 'direct':
+        model, tok = load_eval_model(MODEL, None, 'direct', None) if STEP0 else merged_direct()
+    else:
+        model, tok = load_eval_model(MODEL, CK, 'moving_mean_64_w_svd', None)
     install(model, BitLinear, 'amax' if w == '0' else 'mean'+w, ROOT/f'k{w}.pt',
-            width=w if w == 'all' else int(w), svd=not DIRECT)
+            width=w if w == 'all' else int(w), svd=branch == 'svd')
     return model, tok
 
 
 @torch.no_grad()
-def deep(w, start, dest):
+def deep(w, start, dest, thinking=True):
     model, tok = load(w)
     panel = json.loads((ROOT/'manifest.json').read_text())['panel']
     assert len(set(panel)) == len(panel) == 256
@@ -103,7 +120,13 @@ def deep(w, start, dest):
     with (dest/'answers.partial').open('w') as out:
         for offset in range(start, start+64, 16):
             ids = [i for i in panel[offset:offset+16] for _ in range(8)]
-            inputs = tokenize(tok, data, ids)
+            if thinking:
+                inputs = tokenize(tok, data, ids)
+            else:
+                inputs = tok.apply_chat_template([data['prompt'][i].as_py() for i in ids],
+                    tokenize=True, return_dict=True, return_tensors='pt', padding=True,
+                    add_generation_prompt=True, enable_thinking=False).to('cuda')
+                assert tok.decode(inputs.input_ids[0]).endswith('<think>\n\n</think>\n\n')
             _, tokens, valid, ended = generate(model, tok, inputs, 1024, 42+offset)
             rows = [t[m].tolist() for t,m in zip(tokens, valid, strict=True)]
             texts = tok.batch_decode(rows, skip_special_tokens=True)
@@ -140,8 +163,11 @@ def downstream(w, task, dest, batch):
 
     panel.load_eval_model = lambda *args: load(w)
     panel.generate_with_cuda_graph = timed
-    sys.argv = [sys.argv[0], '--model', str(MODEL), '--checkpoint', str(CK), '--mode', ('direct_k' if DIRECT else 'svd_k')+w,
-                '--calibration', str(ROOT/f'k{w}.pt'), '--datasets', task, '--batch', batch,
+    branch, width = recipe(w)
+    mode = w if STEP0 else branch+'_k'+w
+    checkpoint = [] if STEP0 else ['--checkpoint', str(CK)]
+    profile = [] if width is None else ['--calibration', str(ROOT/f'k{width}.pt')]
+    sys.argv = [sys.argv[0], '--model', str(MODEL), *checkpoint, '--mode', mode, *profile, '--datasets', task, '--batch', batch,
                 '--dataset-manifest','outputs/assets/thesis-downstream-evalscope-1.15.1/manifest.json',
                 '--output',str(dest)]
     panel.main()
@@ -153,7 +179,9 @@ if __name__ == '__main__':
         calibrate()
     else:
         w, task, dest, batch = sys.argv[2:]
-        if task.startswith('deep'):
+        if task.startswith('plain'):
+            deep(w, int(task[5:]), Path(dest), thinking=False)
+        elif task.startswith('deep'):
             deep(w, int(task[4:]), Path(dest))
         else:
             downstream(w, task, Path(dest), batch)

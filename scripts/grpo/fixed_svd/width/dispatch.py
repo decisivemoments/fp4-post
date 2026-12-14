@@ -10,6 +10,14 @@ root = Path(sys.argv[1])
 widths = ('0','16','32','64','all')
 gpus = {6:'amax', 7:'amax', 1:'mean64', 2:'mean64'}
 pending = [(w,t) for t in ['deep0','deep64','deep128','deep192','math_500','amc'] for w in widths]
+if (root/'step0').exists():
+    assert (root/'calibrated').exists() and not (root/'checkpoint-200').exists()
+    gpus = {int(i):'step0' for i in os.environ['WIDTH_GPUS'].split(',')}
+    arms = ['bf16'] + [b+'_k'+w for w in widths for b in ('svd','direct')]
+    tasks = [f'{t}{i}' for t in ('plain','deep') for i in range(0,256,64)]
+    # Exercise all three loaders first, then schedule long jobs before the short tail.
+    tasks.insert(1, 'math_500')
+    pending = [(a,t) for t in tasks+['amc'] for a in arms]
 active, failed = {}, []
 begin = time.monotonic()
 
@@ -29,7 +37,9 @@ def available():
 def launch(gpu, job, attempt):
     w,task = job
     path = root/f'k{w}-{task}'/f'try{attempt}'
-    path.mkdir(parents=True, exist_ok=True)
+    if path.exists():
+        path = path.with_name(f'try{attempt}-{time.time_ns()}')
+    path.mkdir(parents=True, exist_ok=False)
     cmd = [sys.executable,'-u',str(root/'measure.py'),str(root)]
     cmd += ['calibrate'] if task=='calibrate' else [w,task,str(path),str(64 if attempt==1 else 32)]
     with (path/'run.log').open('a') as handle:

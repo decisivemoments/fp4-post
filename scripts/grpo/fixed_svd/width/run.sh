@@ -18,7 +18,12 @@ import eval_native_downstream
 p = Path(sys.argv[1])
 assert 'width' in inspect.signature(measure.install).parameters
 assert len(set(json.loads((p/'manifest.json').read_text())['panel']))==256
-assert json.loads((p/'checkpoint-200/trainer_state.json').read_text())['global_step']==200
+if (p/'step0').exists():
+    assert measure.CK is None and not (p/'checkpoint-200').exists()
+    assert all((p/f'k{w}.pt').exists() for w in measure.WIDTHS)
+    assert measure.recipe('bf16') == ('bf16', None)
+else:
+    assert json.loads((p/'checkpoint-200/trainer_state.json').read_text())['global_step']==200
 assert 'svd_kall' in inspect.getsource(eval_native_downstream.main)
 print(measure.install.__module__, measure.load_eval_model.__module__, 'imports and inputs OK')
 PY
