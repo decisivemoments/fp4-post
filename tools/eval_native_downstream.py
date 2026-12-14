@@ -91,12 +91,12 @@ class NativeEvalModel(ModelScopeAPI):
         model.generate = lambda *args, **kwargs: generate_with_cuda_graph(model, generate, *args, **kwargs)
 
 
-def main(choices=("bf16", "direct", "dynamic_local_mean_16", "fixed_mean_bias16")):
+def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--model", type=Path, required=True)
     parser.add_argument("--checkpoint", type=Path)
     parser.add_argument("--calibration", type=Path)
-    parser.add_argument("--mode", choices=choices, required=True)
+    parser.add_argument("--mode", choices=("bf16", "direct", "dynamic_local_mean_16", "fixed_mean_bias16"), required=True)
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--dataset-manifest", type=Path, required=True)
     parser.add_argument("--datasets", choices=DATASETS, nargs="+", default=DATASETS)
