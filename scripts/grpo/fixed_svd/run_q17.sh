@@ -53,7 +53,7 @@ if [[ -z $warm ]]; then
         done
         tail -1 "$d/control/paired.log" | grep -q 'waiting 300'
         [[ ! -f $d/control/300.sha256 ]]
-        tmux send-keys -t '=q06-pair' C-c
+        tmux send-keys -t q06-pair C-c
         sleep 3
         if tmux has-session -t '=q06-pair'; then log 'poller still active'; exit 1; fi
     fi
