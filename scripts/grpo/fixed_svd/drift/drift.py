@@ -78,7 +78,7 @@ def profiles(model, batches):
         x = args[0][valid]
         name = module.drift_name
         total = x.sum(0,dtype=torch.float32)
-        lo, hi = x.aminmax(0)
+        lo, hi = x.aminmax(dim=0)
         if name in stats:
             last, low, high = stats[name]
             total += last
