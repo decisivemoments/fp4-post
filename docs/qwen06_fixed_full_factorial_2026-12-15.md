@@ -1,0 +1,63 @@
+# Qwen3-0.6B 全通道固定均值和 W-SVD 的四组独立 GRPO 训练
+
+2026-12-15 12:48:18 上海时间在 Pro 6000 启动。四组均从原始 Qwen3-0.6B 非 Base 权重独立初始化，不加载之前的 GRPO checkpoint。比较各自的学习轨迹。只有一个训练种子，不能估计跨种子的方差。
+
+| 组 | GPU | 权重前向 | 激活均值 | 张量级 amax |
+|---|---|---|---|---|
+| A | 0、5 | Direct | 无 | 原激活峰值 |
+| B | 1、2 | Direct | 全通道 | 中心化残差峰值 |
+| C | 3、4 | W-SVD | 无 | 原激活峰值 |
+| D | 6、7 | W-SVD | 全通道 | 中心化残差峰值 |
+
+原生 NVFP4 前反向，rank 64 的 W-SVD 保留 BF16 的 U 和奇异值，V 与权重残差使用 NVFP4。原启动脚本 moving_mean_64_w_svd 仅用于开启分解，安装器在训练前将移动宽度设为零。四组共用相对位置和独立于评测题的初始 BF16 校准。校准来自 DeepMath 分片 1 的 256 条记录，286,340 个有效 token，见[生成和校准入口](../tools/qwen06_step0_panel.py)。k0.pt 与 kall.pt 来自[宽度回放](qwen06_svd200_width_2026-12-14.md)。前者零均值，后者覆盖全通道，两者分别锁定原激活及中心化残差的张量级峰值。块内尺度动态。均值组与无均值组的差异也包含相应的峰值变化。
+
+## 训练与验证
+
+训练数据 outputs/grpo/native-fixed-mean16-2026-12-06/initial/train。ZeRO-2，AdamW，常数学习率 1e-6，seed 42，CUDA Graph，G8，最多 1024 个新 token。每卡每轮生成 128 条，每卡 microbatch 16，累积 8 次，两卡每次更新 256 条，对应 32 题。四组配置相同。0 和 5 号卡启动前已有进程，分别约有 94 和 84 GiB 可用。前三次更新计入 450，检查实际样本数、组大小、梯度、loss、reward 和激活统计，第三步加存完整 checkpoint，验证通过后原进程继续。每 10 步保存，整百步及 450 用于后续分析。
+
+## 产物与口径
+
+根目录 outputs/grpo/qwen06-fixed-full-factorial-2026-12-15，位于 Pro 6000。commit 和 inputs.sha256 为训练版本和文件校验值。A.log 至 D.log 为启动记录。各组 batch-16-rollout-128/train.log 为训练日志。对应 train/ 有训练参数、checkpoint、same-weight-logprobs-rank*.jsonl 及 activation_stats/。
+
+- steps.jsonl 每次更新一条，step 为完成更新的序号，weight_step 为采集时的权重步数。第 1 条对应原始权重，最后一条对应 449。记录题单哈希、题数、有效 token 数、均值相对初始值的变化、相对上批的变化、中心化能量保留比例、截幅数、累计耗时和 ETA。memory_mib 的每行依次为各 rank 自启动以来的最大分配、最大预留和步末设备空闲量，后者不是最小空闲量。
+- 每步两个 rank 文件按题目 token 哈希保存组内激活和、条数、有效 token 数和逐序列均值平方的汇总。rank 0 另存 112 组全局逐通道均值、上下界、各组能量和截幅数。统计覆盖当前策略采样后在训练前向中实际看到的输入和回答，排除 padding、rollout、无梯度轨迹重算和反向检查点重算。只读，不回写量化器。训练期间固定的原始均值与中心化峰值保存在 kall.pt。
+- 对每个批次均值 m，报告 1 − ‖m − μ₀‖²/‖m‖²。该值相对当前批次最优中心化，使用拼接的 112 组向量。批间差异包含题目、生成轨迹和权重变化，不能单独归因为权重漂移。需在各保存步用固定 token 面板复核。[历史离线诊断](qwen06_calibration_drift_2026-12-15.md)仅供方法参考。
+- 在同权重抽查步 0、1、2、49、99、149、199、249、299、349、399、449 保存每卡前两个样本的轨迹。按题哈希比较四组的训练题单，校验两卡激活和、优化器步数和 Trainer token 数。四组独立运行，前台关闭不会中断训练。
+
+## 复现与检查
+
+以下在 Pro 6000 仓库根目录执行。新运行需改用独立目录与会话名。启动器复制 [双分支续训](pro6000_qwen06_fixed_svd_200_450_2026-12-14.md)使用的 code 快照及 guard，覆盖固定统计安装器和观察器，并从 qwen06-direct200-width-2026-12-14 复制校准档案。无需切换服务器工作树。
+
+```bash
+set -euo pipefail
+d=outputs/grpo/qwen06-fixed-full-factorial-2026-12-15
+p=scripts/grpo/fixed_svd
+mkdir "$d"
+git archive ad68e2f "$p/factorial" "$p/fixed_svd.py" | tar -xf - -C "$d"
+git rev-parse ad68e2f > "$d/commit"
+bash "$d/$p/factorial/run.sh" "$d" prepare
+for a in A B C D; do
+    tmux new-session -d -s q06-full-$a "bash $d/$p/factorial/run.sh $d $a >$d/$a.log 2>&1"
+done
+mkdir "$d/audit"
+git show 0f37925:scripts/grpo/fixed_svd/factorial/audit.py > "$d/audit/audit.py"
+git rev-parse 0f37925 > "$d/audit/commit"
+# 等四组均写完 checkpoint-3
+"$d/code/.conda-fp4/bin/python" "$d/audit/audit.py" "$d" --verify-pilot --csv "$d/audit/first3.csv"
+```
+
+后续可用 --end N --csv 路径 读取所有组都完成的前 N 步。fixed_error_sq 和 previous_error_sq 分别是当前批次均值与初始、上一批均值之差的平方范数。prompt_dispersion 按各题有效 token 数加权，计算题均值相对本批均值的平方距离。该统计包含同题多回答的相关性，不能把全部生成视为独立样本。累计存储按首步每组约 28 MiB 估算，四组合计约 49 GiB 激活统计，不含模型及优化器。
+
+四组沿用实验存档守护策略。保留第 3 步、整百步和第 450 步。每个输出目录的最新十步存档连续两次检查完整且稳定后，才移除本目录已被替代的非整百十步临时存档。激活统计与轨迹独立保存，不随滚动存档清理。
+
+```bash
+for a in A B C D; do
+    tmux new-session -d -s q06-guard-$a "$d/code/.conda-fp4/bin/python $d/checkpoint-guard.py $d/$a/batch-16-rollout-128/train --ranks 2 --final-step 450 >$d/$a/guard.log 2>&1"
+done
+```
+
+## 前三步验证
+
+12:54:30 四组均已通过前三步验证并继续运行。[逐步检查表](results/qwen06_fixed_full_first3_2026-12-15.csv)来自 audit/first3.csv。12 次更新各包含 32 题、256 条生成，同一步跨组题单哈希相同，双卡统计的有效 token 数与 Trainer 一致。运行快照 code/src/grpo/fixed_svd.py 在训练前向用 attention mask 累加减一并将 padding 位置填为 1，八个 rank 均打印实际对齐日志。每组 3 步各抽查 12,288 个有效 token，共 49,152 个，position_aligned_raw 与 rollout_behavior 的逐项差均为零。该结果限同权重抽样重算。
+
+单卡 PyTorch 峰值预留最高 43,822 MiB。A 第 1 步和 B 第 1、3 步全零奖励，组内优势均为零，梯度范数为零。四组第 2 步均有非零梯度。前三步平均用时 A 99.4、B 103.0、C 106.6、D 111.5 秒。检查了四份 checkpoint-3 的全局步数、模型、ZeRO-2 双分片、调度器和 RNG 文件完整性，未中断训练进行恢复试验。
