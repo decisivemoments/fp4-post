@@ -4,7 +4,7 @@ set -euo pipefail
 workspace=${1:?Pass the PPU shared workspace}
 cd "$workspace/fp4-post"
 root=$(realpath "${2:?Pass the run directory}")
-mode=${3:?Pass bf16 or moving_mean_64_w_svd}
+mode=${3:?Pass bf16, moving_mean_64_w_svd or fixed_all_w_svd_qdq}
 role=${4:?Pass the target instance role}
 profile=${5:-standard}
 test -n "${TMUX:-}"
@@ -21,6 +21,13 @@ data="$root/../train-data"
 reference=$(realpath outputs/grpo/ppu-qad-qwen3-0p6-2026-12-11)
 case "$mode" in
     bf16) quant=(--use_metis false --metis_enable_forward_svd false) ;;
+    fixed_all_w_svd_qdq)
+        [[ "$profile" == high_batch ]]
+        batches=(64 32 16)
+        quant=(--use_metis true --metis_enable_forward_svd true --metis_forward_svd_rank 64
+            --metis_native_fixed_mode fixed_all_w_svd_qdq --metis_native_calibration "$root/kall.pt"
+            --metis_cache_quantized_weight true --metis_merge_rollout_weights false)
+        ;;
     moving_mean_64_w_svd)
         quant=(--use_metis true --metis_enable_forward_svd true --metis_forward_svd_rank 64
             --metis_native_fixed_mode moving_mean_64_w_svd --metis_cache_quantized_weight true)
@@ -53,14 +60,27 @@ with open(sys.argv[1]) as f:
     print(json.load(f)["train_prompts"])
 PY
 )
+config=configs/grpo/multi_gpu_ds.yaml
+if [[ "$mode" == fixed_all_w_svd_qdq ]]; then
+    config="$code/configs/grpo/multi_gpu_ds.yaml"
+    test "$prompts" = 100818
+    (cd "$root" && sha256sum -c inputs.sha256)
+    log "preflight: fixed QDQ W-SVD, calibrated all channels"
+    CUDA_VISIBLE_DEVICES=0 "$python" -u "$code/scripts/grpo/fixed_svd/ppu_smoke.py" \
+        "$workspace/Qwen3-0.6B" "$root/kall.pt" > "$root/smoke.log" 2>&1
+    grep -q '^SMOKE_OK' "$root/smoke.log"
+    log "preflight passed"
+    ppu-smi | grep -F 'No running processes found' >/dev/null
+fi
 log "start $mode profile=$profile prompts=$prompts devices=$CUDA_VISIBLE_DEVICES"
 for microbatch in "${batches[@]}"; do
     out="$root/batch-$microbatch"
     mkdir "$out"
     if [[ "$profile" == high_batch* ]]; then count=1; else count=$((32 / microbatch)); fi
+    if [[ "$mode" == fixed_all_w_svd_qdq ]]; then count=$((64 / microbatch)); fi
     prompts_per_update=$((microbatch * count))
     steps=$((prompts / prompts_per_update))
-    cmd=("$python" -m accelerate.commands.launch --config_file configs/grpo/multi_gpu_ds.yaml
+    cmd=("$python" -m accelerate.commands.launch --config_file "$config"
         --num_processes 8 --main_process_port 29669 "$code/src/grpo/grpo.py"
         --model_name_or_path "$workspace/Qwen3-0.6B" --attn_implementation sdpa --dtype bfloat16
         --dataset_name "$data" --dataset_train_split train --output_dir "$out/train"

@@ -222,6 +222,31 @@ def replace_model_with_metis(model, metis_args = None):
     return model
 
 
+def install_fixed_qdq_svd(model, path):
+    """Use the same Qwen3-0.6B kall.pt groups as the native factorial D arm."""
+    profile = torch.load(path, map_location="cpu", weights_only=True)
+    seen = set()
+    targets = [(n, m) for n, m in model.named_modules() if isinstance(m, BitLinear)]
+    for name, layer in targets:
+        if (not layer.is_svd_quant or layer.s.numel() != 64 or layer.vlinear.native_fp4
+                or layer.warmup_linear.native_fp4 or layer.native_moving_mean_width):
+            raise ValueError(f"Expected split rank-64 QDQ without moving mean: {name}")
+        key = name.replace(".k_proj", ".q_proj").replace(".v_proj", ".q_proj").replace(".up_proj", ".gate_proj")
+        mean, _, peak = profile[key]
+        mean, peak = mean.to(layer.compute_dtype), peak.to(layer.compute_dtype)
+        if (mean.shape != (layer.warmup_linear.in_features,) or not mean.isfinite().all()
+                or peak.numel() != 1 or not peak.isfinite().all() or peak.item() <= 0):
+            raise ValueError(f"Invalid full-channel calibration for {name}")
+        device = layer.warmup_linear.weight.device
+        layer.qdq_center = mean.to(device)
+        layer.qdq_peak = peak.reshape(()).to(device)
+        seen.add(key)
+    if len(targets) != 196 or len(seen) != 112 or seen != set(profile):
+        raise ValueError("Expected all 196 projections and exactly 112 shared calibration groups")
+    print(f"Fixed QDQ W-SVD rank=64 mean=all amax=centered projections={len(targets)} "
+          f"groups={len(seen)} sha256={sha256(Path(path).read_bytes()).hexdigest()}", flush=True)
+
+
 def set_native_fixed_profile(model, profiles, mode):
     """Attach offline calibration to each unsplit Native FP4 projection."""
     use_mean = mode == "fixed_mean_bias16"
@@ -476,7 +501,7 @@ class GRPOScriptArguments(ScriptArguments):
     metis_native_fixed_mode: str = field(
         default="direct",
         metadata={"choices": ["direct", "fixed", "fixed_mean_bias16", "dynamic_local_mean_16",
-                              "moving_mean_16", "moving_mean_64_w_svd"]},
+                              "moving_mean_16", "moving_mean_64_w_svd", "fixed_all_w_svd_qdq"]},
     )
     metis_native_calibration: str | None = field(
         default=None,
@@ -729,19 +754,21 @@ def main(script_args, training_args, model_args, dataset_args):
     native_mode = script_args.metis_native_fixed_mode
     fixed_mode = native_mode in ("fixed", "fixed_mean_bias16")
     native_moving_width = {"moving_mean_16": 16, "moving_mean_64_w_svd": 64}.get(native_mode, 0)
-    native_moving_svd = native_mode == "moving_mean_64_w_svd"
+    fixed_qdq = native_mode == "fixed_all_w_svd_qdq"
+    svd_mode = native_mode == "moving_mean_64_w_svd" or fixed_qdq
+    if fixed_qdq and (script_args.metis_native_fp4 or script_args.metis_enable_nv_recipe
+                      or not script_args.metis_native_calibration):
+        raise ValueError("Fixed QDQ W-SVD requires kall.pt and non-native QDQ without Hadamard.")
     if native_mode != "direct":
-        if not script_args.use_metis or (not script_args.metis_native_fp4 and not native_moving_svd):
-            raise ValueError("Only W-SVD with Moving Mean64 is supported on the non-native Metis path.")
+        if not script_args.use_metis or (not script_args.metis_native_fp4 and not svd_mode):
+            raise ValueError("This calibration mode requires Metis with native FP4 or supported QDQ W-SVD.")
         if fixed_mode and not script_args.metis_native_calibration:
             raise ValueError("Fixed NVFP4 requires a calibration file.")
-        if (script_args.metis_enable_forward_svd != native_moving_svd or script_args.metis_enable_activation_svd
+        if (script_args.metis_enable_forward_svd != svd_mode or script_args.metis_enable_activation_svd
                 or script_args.metis_enable_backward_svd or training_args.use_vllm):
             raise ValueError("Quantization mode and W-SVD settings must match with in-process rollout and direct G4.")
-        if native_moving_svd and script_args.metis_merge_rollout_weights:
-            raise ValueError("Moving Mean64 with W-SVD requires unmerged rollout weights.")
-        if native_moving_svd and script_args.metis_forward_svd_rank != 64:
-            raise ValueError("moving_mean_64_w_svd uses rank-64 weight SVD.")
+        if svd_mode and (script_args.metis_merge_rollout_weights or script_args.metis_forward_svd_rank != 64):
+            raise ValueError("W-SVD requires rank 64 and unmerged rollout weights.")
     if script_args.metis_native_bf16_backward and not (
         script_args.use_metis and script_args.metis_native_fp4
         and not script_args.metis_enable_forward_svd
@@ -750,7 +777,7 @@ def main(script_args, training_args, model_args, dataset_args):
     ):
         raise ValueError("BF16 backward requires native Direct FP4 with residual paths disabled.")
     if script_args.use_metis:
-        if native_moving_svd and not script_args.metis_native_fp4:
+        if native_mode == "moving_mean_64_w_svd" and not script_args.metis_native_fp4:
             print("Metis Moving Mean64 + rank-64 W-SVD uses FP4 QDQ with BF16 matmuls.")
         if script_args.metis_native_fp4:
             residual_options = (
@@ -765,7 +792,7 @@ def main(script_args, training_args, model_args, dataset_args):
                 and script_args.metis_activation_lowrank_svd > 0
                 and script_args.metis_backward_lowrank_svd > 0
             )
-            if (any(residual_options) and not (moving_mean or native_moving_svd)
+            if (any(residual_options) and not (moving_mean or svd_mode)
                     or script_args.metis_enable_nv_recipe
                     or script_args.metis_merge_rollout_weights):
                 raise ValueError("Native FP4 supports direct FP4 and moving mean with unmerged rollout weights.")
@@ -788,6 +815,8 @@ def main(script_args, training_args, model_args, dataset_args):
             hadamard_backend=script_args.metis_hadamard_backend,
         )
         model = replace_model_with_metis(model, metis_args)
+        if fixed_qdq:
+            install_fixed_qdq_svd(model, script_args.metis_native_calibration)
         if native_mode == "dynamic_local_mean_16" or native_moving_width:
             for layer in model.modules():
                 if isinstance(layer, BitLinear):
@@ -814,7 +843,7 @@ def main(script_args, training_args, model_args, dataset_args):
     if script_args.generation_cuda_graph and (
         not script_args.generation_use_cache or training_args.use_vllm
         or model.config.model_type not in {"qwen2", "qwen3"}
-        or (script_args.metis_enable_forward_svd and not native_moving_svd)
+        or (script_args.metis_enable_forward_svd and not svd_mode)
     ):
         raise ValueError("Rollout CUDA Graph requires Qwen2 or Qwen3, the Transformers KV cache, and a supported weight path.")
     if native_moving_width and not script_args.generation_cuda_graph:

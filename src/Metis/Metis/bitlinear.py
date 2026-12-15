@@ -784,6 +784,9 @@ class BitLinear(nn.Module):
         self.layer_name = ""  # 由 convert_to_metis 赋值
         self.register_buffer("native_fixed_amax", None, persistent=False)
         self.register_buffer("native_fixed_mean", None, persistent=False)
+        # Keep QDQ calibration separate: native_fixed_amax dispatches to packed GEMM.
+        self.register_buffer("qdq_center", None, persistent=False)
+        self.register_buffer("qdq_peak", None, persistent=False)
         self.native_local_mean16 = False
         self.native_moving_mean_width = 0
 
@@ -810,6 +813,13 @@ class BitLinear(nn.Module):
         return select_mean_channels(mean.to(flat.dtype), width)
 
     def _quantize_shared_activation(self, x, mean_cache, cache_key):
+        if self.qdq_peak is not None:
+            residual = x.detach().to(self.compute_dtype) - self.qdq_center
+            # The anchor fixes the global FP8 scale while each 1x16 block
+            # still computes its own scale. Remove it before either GEMM.
+            anchored = condition_fp4_input(residual.flatten(0, -2), self.qdq_peak)
+            dequant = LinearLowbitFunction.quantize_input(anchored)[:-1]
+            return dequant.view_as(residual) + self.qdq_center
         if self.native_moving_mean_width:
             x = x.detach().to(self.compute_dtype)
             mean = self._native_sparse_mean(x.reshape(-1, x.shape[-1]), self.native_moving_mean_width)
@@ -949,6 +959,10 @@ class BitLinear(nn.Module):
                 return self.ulinear(self.s * low_rank) + residual
             if share_activation:
                 shared_input = self._get_shared_quantized_input(x)
+                if self.qdq_peak is not None and torch.is_grad_enabled() and x.requires_grad:
+                    # Both STE branches use shared_input in forward and Wgrad.
+                    # Route their input gradients through the calibration clip.
+                    x = (x.to(self.compute_dtype) - self.qdq_center).clamp(-self.qdq_peak, self.qdq_peak)
                 if BitLinear.rollout_merge_active and not torch.is_grad_enabled():
                     merged_weight = self._get_merged_rollout_weight(shared_input.dtype)
                     y = torch.matmul(shared_input, merged_weight.T)
