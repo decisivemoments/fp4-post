@@ -858,6 +858,13 @@ def main(script_args, training_args, model_args, dataset_args):
         trace = SameWeightLogprobs(training_args.output_dir, rows=2, rank=training_args.process_index)
 
     def generate_with_cache(*args, **kwargs):
+        if q17 and not getattr(model, "_q17_prompt_checked", False):
+            ids = kwargs.get("input_ids", kwargs.get("inputs", args[0] if args else None))
+            assert ids is not None and ids.shape[0] == 64, "Expected 64 sequences per rank"
+            tails = trainer.processing_class.batch_decode(ids[:, -16:])
+            assert all(t.endswith("<think>\n\n</think>\n\n") for t in tails), "Expected non-thinking prompts"
+            model._q17_prompt_checked = True
+            print("Q17_PROMPT_OK", ids.shape, flush=True)
         kwargs.setdefault("use_cache", script_args.generation_use_cache)
         was_gradient_checkpointing = bool(getattr(model, "is_gradient_checkpointing", False))
         previous_rollout_merge = BitLinear.rollout_merge_active
@@ -930,6 +937,17 @@ def main(script_args, training_args, model_args, dataset_args):
 
         trainer_class = RepairGRPOTrainer
         repair_kwargs["repair_reward"] = custom_accuracy_reward
+    q17 = os.environ.get("Q17_ROOT")
+    if q17:
+        assert fixed_qdq and model.config.hidden_size == 2048
+        training_args.chat_template_kwargs = {"enable_thinking": False}
+
+        def relative_positions(module, args, kwargs):
+            if kwargs.get("past_key_values") is None and kwargs.get("position_ids") is None:
+                mask = kwargs.get("attention_mask")
+                if mask is not None and mask.ndim == 2:
+                    kwargs["position_ids"] = (mask.long().cumsum(-1)-1).masked_fill(mask.eq(0), 1)
+        model.register_forward_pre_hook(relative_positions, with_kwargs=True)
     trainer = trainer_class(
         model=model,
         reward_funcs=reward_funcs,
@@ -972,7 +990,13 @@ def main(script_args, training_args, model_args, dataset_args):
     )
     if resume_checkpoint:
         print_resume_checkpoint_diagnostics(resume_checkpoint)
+    if q17:
+        from q17_checkpoint import Q17State
+        q17_state = Q17State(trainer, Path(q17), resume_checkpoint)
+        trainer.add_callback(q17_state)
     trainer.train(resume_from_checkpoint=resume_checkpoint)
+    if q17 and q17_state.pause:
+        return
 
     # Log training complete
     trainer.accelerator.print("✅ Training completed.")

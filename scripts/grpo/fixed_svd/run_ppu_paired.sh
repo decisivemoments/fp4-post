@@ -12,7 +12,9 @@ export OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 HF_HUB_OFFLINE=1 TOKENIZERS_PARALLELI
 mkdir -p "$d/paired"
 log(){ echo "$(date -Is)" "$@"; }
 grep -qx exit_status=0 outputs/grpo/ppu-32way-direct-and-grpo-2026-12-13/bf16-high-batch/batch-64/walltime.txt
-for s in 200 100 300 400 450; do
+shift 2
+if (( !$# )); then set -- 200 100 300 400 450; fi
+for s in "$@"; do
     until [[ -s $d/control/$s.sha256 ]] && ppu-smi | grep -F 'No running processes found' >/dev/null; do
         log waiting "$s"
         sleep 120
