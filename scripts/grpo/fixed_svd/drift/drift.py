@@ -108,6 +108,12 @@ def profiles(model, batches):
     return result
 
 
+test = list(batches(rows[64*8::8]))
+if sys.argv[3:] == ['local']:
+    from reconstruct import measure
+    measure(root,job,teacher,test,old,read(f'{job}-fresh.pt'),keys,hidden)
+    log('local DONE')
+    sys.exit(0)
 ids, mask = read('calibration.pt')
 assert len(ids) == 256
 fresh = profiles(teacher, [(ids[i:i+16],mask[i:i+16],None) for i in range(0,256,16)])
@@ -115,7 +121,6 @@ if step == 0:
     assert all(torch.equal(x,y) for w in old for k in keys for x,y in zip(old[w][k],fresh[w][k]))
 torch.save(fresh,root/f'{job}-fresh.pt')
 log('fixed inputs calibrated')
-test = list(batches(rows[64*8::8]))
 recent = list(batches(rows[:32*8]))
 second = list(batches(rows[32*8:64*8]))
 
