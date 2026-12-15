@@ -1,5 +1,7 @@
 # NVFP4 GRPO 论文证据与最小补实验
 
+**历史记录。** 当前安排见[实验状态](experiment_status.md)。0.6B 的 W-SVD＋Moving Mean64 已有 Pro 和 PPU 轨迹，不再按下文旧计划重启。当前主实验为[全通道固定均值四组对照](qwen06_fixed_full_factorial_2026-12-15.md)。
+
 2026-12-14。建议题目《面向大语言模型强化学习后训练的 NVFP4 策略一致性与训练稳定性研究》。本次只读核查仓库和 110 归档，重算已有 CSV，记录 Pro 6000 两条在跑分支。没有为本次盘点启动训练。保留[原计划](masters_thesis_plan.md)和[论文草稿](../AuthorKit27/fp4_post_aaai_draft.tex)供追溯。
 
 ## 1. 把三个可观测量分开

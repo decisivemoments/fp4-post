@@ -1,5 +1,7 @@
 # Native FP4 GRPO 稳定性诊断交接
 
+**历史记录。** 当前安排见[实验状态](experiment_status.md)。0.6B 的 W-SVD＋Moving Mean64 已有 Pro 和 PPU 轨迹，不再按下文旧计划重启。当前主实验为[全通道固定均值四组对照](qwen06_fixed_full_factorial_2026-12-15.md)。
+
 2026-12-14。对象是 Pro 6000 上的一组 Qwen3-0.6B Native NVFP4 GRPO。希望判断这套配方为什么在长跑中逐步失稳，并设计能够区别候选原因的短实验。以下结果都已实际运行或从原始日志读取。
 
 ## 目前能确认什么

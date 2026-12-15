@@ -8,6 +8,12 @@ lane=${3:-both}
 role=${4:-post1}
 test -n "${TMUX:-}"
 case "$(hostname)" in "$role"--*) ;; *) exit 2 ;; esac
+if [[ "$role" == post1 && "$lane" == direct_g16 &&
+      ${QAD_RERUN_MODELS:-} == 'Qwen3-4B-Instruct-2507 Qwen2.5-Math-7B' &&
+      -f "$root/../large-g16-moved-to-test" ]]; then
+    printf '%s node=%s 4B and 7B Direct G16 assigned to test\n' "$(date -Is)" "$(hostname)" >> "$root/queue.log"
+    exit 0
+fi
 case "$lane" in
     both)
         ranks=2; devices=0,1

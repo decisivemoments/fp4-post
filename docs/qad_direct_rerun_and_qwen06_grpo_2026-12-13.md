@@ -1,5 +1,7 @@
 # 12 月 13 日 Direct QAD 重跑与 Qwen3-0.6B GRPO
 
+**历史记录。** 当前安排见[实验状态](experiment_status.md)。0.6B 的 W-SVD＋Moving Mean64 已有 Pro 和 PPU 轨迹，不再按下文旧计划重启。当前主实验为[全通道固定均值四组对照](qwen06_fixed_full_factorial_2026-12-15.md)。
+
 ## 创智四机 32 卡排程
 
 10:20 后按新排程停掉本次 Pro 6000 的两个训练会话并释放 GPU 1、2。创智的两卡 0.6B QAD 保留了第 10 步完整 checkpoint，随后为统一八卡口径从原始权重启动新队列。独立产物根目录为 `outputs/grpo/ppu-32way-direct-and-grpo-2026-12-13/`。
@@ -63,6 +65,10 @@ BF16 前三步的中位耗时为 49.7 秒，Moving Mean64＋W-SVD 第一步用 7
 
 `test` 评 Math-1.5B，`post1` 评 0.6B 和 1.7B。每款模型评原始量化权重和两组各四个 QAD 快照，共九个评测点。持出集固定 512 题，记录 BF16 教师前缀上的全词表 KL，以及统一 Direct W4A4 推理下 G4 rollout 的正答与有效组。已有的原始权重基线和教师轨迹可复用时沿用，修复后快照单独命名。各实例完成分配的评测后继续训练 4B、7B。 [自动接续脚本](../scripts/grpo/run_ppu_qad_three_model_followup.sh)
 
+12:09 调整了 `test` 的顺序。1.7B Direct G4 暂停，保留第 10 步完整 checkpoint 及八份 ZeRO-2 优化器状态。八张 PPU 先依次跑已有教师缓存的 4B Instruct 和 Math-7B Direct G4。4B 于 12:09:22 启动。1.7B Direct G16 在 `post1` 继续生成教师轨迹和训练。`test` 的 `qad-full-vocab-20261212` 会话等待两项大模型训练结束，用尚余的等待时间做 Math-1.5B 持出评测，待 G16 正常退出且 6,400 份教师缓存齐备后恢复 1.7B Direct G4 第 10 步，并接手 1.7B 持出评测。G4 恢复段输出到 `direct_g4/Qwen3-1.7B/direct_g4/micro-8/after-cache/`。 [续训队列脚本](../scripts/grpo/run_ppu_qad_g4_resume_after_cache.sh)
+
+12:20 将 4B Instruct 与 Math-7B Direct G16 从 `post1` 移到 `test`。`test` 服务器内的 `qad-test-large-priority-20261213` 等当前 4B Direct G4 写完百步退出记录，然后依次启动 4B Direct G16、Math-7B Direct G16、Math-7B Direct G4，再接回 1.7B G4 续训及持出评测。迁移前验证 4B 和 7B 的教师缓存分别有 3,200 和 6,400 份。`post1` 继续 1.7B Direct G16 和 0.6B 持出评测，共享的 `large-g16-moved-to-test` 标记让旧队列跳过两个大模型的 G16。新队列写入 `$root/test-priority/queue.log`，训练输出分开写入 `$root/test-priority/direct_g16/` 和 `$root/test-priority/direct_g4/`，使用原冻结代码和训练参数。 [迁移后的队列脚本](../scripts/grpo/run_ppu_qad_test_large_priority.sh)
+
 ### 高 batch 重启
 
 10:39 左右从原始模型重启两组 GRPO，原 batch 16 运行目录和日志均保留。新目录为 `bf16-high-batch/` 和 `moving_mean_64_w_svd-high-batch/`。每卡训练和生成 batch 先试 64，梯度累积与每个生成批次的训练步骤均为 1，全局每步 512 条 completion、64 道题。一轮共有 1,575 个完整更新，继续每 100 步保存。保留题目、seed、G8、生成上限、静态 KV 与 CUDA Graph。显存不足且尚无 checkpoint 时依次试 56、48、40、32，各档重新按每步题量计算全量步数。
@@ -104,3 +110,7 @@ CUDA_VISIBLE_DEVICES=2 bash scripts/grpo/run_pro6000_qwen06_grpo.sh "$root/movin
 两个会话为 `qwen06-1213-bf16`、`qwen06-1213-moving-mean-64-w-svd`。运行时沿用昨晚的 `code-panel` 源码快照，替换启动脚本，在 `source-commit.txt` 保留来源和脚本哈希。BF16 初次启动的参数错误保存在 `bf16/`，该目录下的 `retry-01/` 保存正式训练。训练日志按优化器步保存 reward、梯度范数、生成长度、截断率和单步耗时。 [夜间对照](fp4_native_moving_panel.md) · [单卡启动脚本](../scripts/grpo/run_pro6000_qwen06_grpo.sh)
 
 10:14 的初步计时中，BF16 前三步的中位耗时为 149.7 秒，Moving Mean64＋W-SVD 前两步的均值为 288.8 秒。按当前速度推算，BF16 的 100、500、2,253 步分别约 4.2 小时、20.8 小时、3.9 天，同样的目标对 Moving Mean64＋W-SVD 分别约 8.0 小时、40.1 小时、7.5 天。估算未计后续 checkpoint 写入和生成长度变化。Moving Mean64＋W-SVD 的第 2 步 reward 为 0.03516，梯度范数为 0.4555。昨晚两卡组的第 1–10 步和第 61–80 步平均 reward 为 0.0301、0.1855。
+
+## 12 月 15 日复核 0.6B 历史组合
+
+创智 post3 的 `outputs/grpo/ppu-32way-direct-and-grpo-2026-12-13/moving_mean_64_w_svd-high-batch-72/` 于 12 月 14 日 22:23 收到 SIGTERM，queue.log 记录 status=1。batch-72/run.log 记录 signal 15，walltime.txt 为 128399 秒。每步 576 条，原目标 1400 步。batch-72/train 中有 100 至 700 的七个整百 checkpoint，核实最后一份模型存在且 trainer_state.json 的 global_step=700。最后存档不能当作实际退出步。未安排续跑或从头重跑。与每步 512 条的 PPU 基线比较要列出实际采样预算。
