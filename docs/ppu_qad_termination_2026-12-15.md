@@ -27,3 +27,9 @@ tmux set-option -t qad-teacher-replay-20261212 destroy-unattached off
 | 0.6B 128 题，第 20 步 | 52 / +7 | 70 / −3 | 6 / −2 | +2 |
 
 按题 ID 和采样序号对齐，4B 第 20 步由错转对 226 条，其中 216 条原先截断，189 条同时变为未截断。由对转错 97 条，其中 47 条从未截断答对变为截断答错。0.6B 第 20 步由错转对 44 条，其中 10 条原先截断，由对转错 42 条。不同模型的采样序号无法保证相同的生成轨迹。按截断变化分组也依赖于实际生成结果，两种统计均仅描述关联，无法识别截断对正确率的因果贡献。
+
+## 1.7B 接续评测
+
+2026-12-15 10:11 在 post1 的服务器端 tmux 会话 `qad-grpo-replication-20261214` 排队。沿用守护进程已保护的会话名。预检已确认 512 个不同题号、原 128 题前缀、权重和非思考模板。等 4B 教师会话退出且八卡空闲后，依次评原始和 QAD 的第 20 步、原始和 QAD 的第 0 步、原始 BF16 教师。QAD 使用 G16 第 100 步。每组沿用 seed 43、batch 4、每题生成 4 次、上限 2,048 token。仅推理，不重新训练。
+
+共享盘目录为 `outputs/grpo/ppu-qad-nonthinking-grpo20-2026-12-14.JWbD2f/post1/replication512-20261215/`。该目录的 `command.sh` 记录启动命令，`launch.sh` 和 `run.py` 控制队列，`code` 链接到原始冻结快照（来源 52cc594a51c6aab78eced2414f554b05d8ce2ef2，补丁见 `eval-nonthinking.patch`）。`commands.json` 保存五组参数，`queue.log` 与各组的 `run.log` 记录进度。保留各组逐题日志和汇总。预期产物为全量 `paired-results.json`、`first128.json`、`new384.json` 和含教师统计的 `comparison.jsonl`。前 128 题已用于初步分析，新增 384 题单独报告。
