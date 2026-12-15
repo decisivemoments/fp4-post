@@ -14,6 +14,8 @@ ROOT = Path(sys.argv[1])
 STEP0 = (ROOT/'step0').exists()
 CK = None if STEP0 else ROOT/'checkpoint-200'
 DIRECT = (ROOT/'direct').is_file()
+EXPECTED_STEP = 200
+BUDGET = (ROOT/'budget1024').exists()
 SOURCE = ROOT/'calibration.pt'
 WIDTHS = ('0','16','32','64','all')
 
@@ -92,7 +94,7 @@ def recipe(label):
         branch, width = label.split('_k')
         assert branch in ('direct', 'svd') and width in WIDTHS
         return branch, width
-    assert label in WIDTHS and json.loads((CK/'trainer_state.json').read_text())['global_step'] == 200
+    assert label in WIDTHS and json.loads((CK/'trainer_state.json').read_text())['global_step'] == EXPECTED_STEP
     return ('direct' if DIRECT else 'svd'), label
 
 
@@ -152,9 +154,21 @@ def downstream(w, task, dest, batch):
     begin = time.monotonic()
     done, total = 0, {'math_500':500,'amc':134}[task]
 
+    lengths, ended = [], []
+
     def timed(model, generate_fn, *args, **kwargs):
         nonlocal done
         out = graph(model, generate_fn, *args, set_mean_phase=phase, **kwargs)
+        if BUDGET:
+            inputs = kwargs.get('input_ids', kwargs.get('inputs', args[0] if args else None))
+            tokens = out.sequences[:, inputs.shape[1]:]
+            eos = torch.as_tensor(model.generation_config.eos_token_id, device=tokens.device)
+            hits = torch.isin(tokens, eos)
+            valid = hits.any(1)
+            assert tokens.size(1) <= 1024 and (tokens.size(1) == 1024 or valid.all())
+            lengths.extend(torch.where(valid, hits.int().argmax(1)+1, tokens.size(1)).tolist())
+            ended.extend(valid.tolist())
+            print('width', tokens.size(1), 'no_eos', ended.count(False), flush=True)
         done += len(out.sequences)
         elapsed = time.monotonic()-begin
         print(time.strftime('%FT%T'), w, task, f'{done}/{total} elapsed={elapsed:.1f}s '
@@ -172,6 +186,15 @@ def downstream(w, task, dest, batch):
                 '--output',str(dest)]
     panel.main()
     assert done == total
+    if BUDGET:
+        scores = [json.loads(line)['sample_score']['score']
+                  for path in (dest/'reviews').glob(f'*/{task}_*.jsonl') for line in path.open()]
+        assert len(scores) == len(lengths) == total
+        extracted = sum(bool(str(x.get('extracted_prediction') or '').strip()) for x in scores)
+        (dest/'generation.json').write_text(json.dumps(dict(
+            max_new_tokens=1024, count=total, mean_length=sum(lengths)/total,
+            no_eos=ended.count(False), nonempty_extraction=extracted,
+            lengths=lengths, ended=ended)))
 
 
 if __name__ == '__main__':
@@ -179,6 +202,20 @@ if __name__ == '__main__':
         calibrate()
     else:
         w, task, dest, batch = sys.argv[2:]
+        if BUDGET:
+            step, w = w.split('-', 1)
+            EXPECTED_STEP = int(step)
+            assert task in ('math_500','amc') and step in ('0','200','450')
+            if step != '0':
+                STEP0 = False
+                branch, w = w.split('_k')
+                assert branch in ('direct','svd')
+                DIRECT = branch == 'direct'
+                CK = ROOT/'ck200'
+                if step == '450':
+                    assert not DIRECT and w in ('0','64')
+                    CK = ROOT/('ck450-amax' if w == '0' else 'ck450-mean64')
+            print('step', step, 'checkpoint', CK, 'width', w, 'direct', DIRECT, flush=True)
         if task.startswith('plain'):
             deep(w, int(task[5:]), Path(dest), thinking=False)
         elif task.startswith('deep'):

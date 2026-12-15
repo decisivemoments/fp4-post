@@ -18,6 +18,11 @@ if (root/'step0').exists():
     # Exercise all three loaders first, then schedule long jobs before the short tail.
     tasks.insert(1, 'math_500')
     pending = [(a,t) for t in tasks+['amc'] for a in arms]
+    if (root/'budget1024').exists():
+        pending = [(f'{step}-{arm}', task)
+                   for step, choices in [(0, arms), (200, arms[1:]), (450, ['svd_k0','svd_k64'])]
+                   for task in ('math_500','amc') for arm in choices]
+        assert len(set(pending)) == 46
 active, failed = {}, []
 begin = time.monotonic()
 
