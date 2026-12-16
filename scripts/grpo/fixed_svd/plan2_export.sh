@@ -8,6 +8,10 @@ src=$b/fixed-all-svd-test-20261215
 pairs=(post1:B-off post3:D-default test:D-off)
 if [[ ${3:-} == kvcache4 ]]; then
     pairs=(kvcache4:B-default)
+elif [[ ${3:-} == kvcache3 ]]; then
+    pairs=(kvcache3:D-gradmean-off)
+elif [[ -n ${3:-} ]]; then
+    exit 2
 fi
 for pair in "${pairs[@]}"; do
     role=${pair%:*}

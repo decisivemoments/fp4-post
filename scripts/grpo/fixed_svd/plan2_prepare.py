@@ -5,7 +5,7 @@ import sys
 
 root = Path(sys.argv[1])
 arm = sys.argv[2]
-assert arm in ("resume200", "B-off", "B-default", "D-off", "D-default")
+assert arm in ("resume200", "B-off", "B-default", "D-off", "D-default", "D-gradmean-off")
 patch = runpy.run_path(str(Path(__file__).with_name("align_q06_snapshot.py")))
 replace = patch["replace_once"]
 train, smoke, hook = (patch[k] for k in ("train", "smoke", "hook"))
@@ -100,3 +100,37 @@ if arm in ("B-off", "B-default"):
 """)
     replace(smoke, '("s", "ulinear.weight", "vlinear.weight", "warmup_linear.weight")', '("warmup_linear.weight",)')
     replace(smoke, "two-branch output", "Direct output")
+
+if arm == "D-gradmean-off":
+    # Preserve the historical local dY mean over all rows, including zeros.
+    replace(launcher, "--metis_enable_backward_svd false",
+            "--metis_enable_backward_svd true --metis_mode mean --metis_backward_lowrank_svd 64")
+    replace(train, "or script_args.metis_enable_backward_svd or training_args.use_vllm",
+            """or not (fixed_qdq and script_args.metis_enable_backward_svd
+                        and script_args.metis_mode == "mean" and script_args.metis_backward_lowrank_svd == 64)
+                or training_args.use_vllm""")
+    replace(train, "in-process rollout and direct G4", "in-process rollout and centered G4")
+    bit = root / "src/Metis/Metis/bitlinear.py"
+    replace(bit, '                # print(" ============= ", grad_output.shape)', '''                if not getattr(LinearLowbitFunction, "_grad_checked", False):
+                    assert LinearLowbitFunction.metis_mode == "mean" and not LinearLowbitFunction.tp_simulate
+                    assert LinearLowbitFunction.backward_lowrank_svd == 64
+                    print("GRAD_MEAN_G4", tuple(grad_output.shape), LinearLowbitFunction.q_backward_outputgrad.__name__, flush=True)
+                    LinearLowbitFunction._grad_checked = True''')
+    replace(smoke, "enable_backward_svd=False", 'enable_backward_svd=True, metis_mode="mean", backward_lowrank_svd=64')
+    replace(smoke, '    model.zero_grad(set_to_none=True)', '''    assert LinearLowbitFunction._grad_checked
+    with torch.no_grad():
+        fn = LinearLowbitFunction
+        q = fn.q_backward_outputgrad
+        g = torch.randn(2, 16, 64, device="cuda", dtype=torch.bfloat16)
+        g[0].zero_()
+        center = g.flatten(0, 1).mean(0, keepdim=True)
+        torch.cuda.manual_seed(123)
+        centered = fn.svd_quant(g, q, rank=64, metis_mode="mean")
+        torch.cuda.manual_seed(123)
+        reference = q.quantize_dequantize(g.flatten(0, 1) - center) + center
+        torch.testing.assert_close(centered.flatten(0, 1), reference, atol=0, rtol=0)
+        direct = fn._quantize_wgrad_operand(g, q)
+        assert direct[0].count_nonzero() == 0
+        print("G4_FORMULA_OK synthetic zero-half norm direct/mean/total",
+              direct[0].float().norm().item(), centered[0].float().norm().item(), g.float().norm().item(), flush=True)
+    model.zero_grad(set_to_none=True)''')
