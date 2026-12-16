@@ -14,10 +14,10 @@ def report(tag, rows):
         saved = avg("saved_" + metric) if metric != "dy" else 0
         wins = sum(r["mean_" + metric] < r["direct_" + metric] for r in rows)
         print(tag, metric, *(f"{v:.6g}" for v in (avg(metric+"_scale"), saved, direct, mean)),
-              f"{100*(mean/direct-1):+.3f}%", f"{wins}/{len(rows)}")
+              f"{100*(mean/direct-1):+.3f}%" if direct else "NA", f"{wins}/{len(rows)}")
     zeros = sum(r["zero_fraction"] * r["dy_n"] for r in rows)
     print(tag, "zero_fraction", f"{zeros/sum(r['dy_n'] for r in rows):.5f}",
-          *(f"{sum(r[k+'_zero'] * r['dy_n'] for r in rows)/zeros:.5g}" for k in ("direct","mean")))
+          *((f"{sum(r[k+'_zero'] * r['dy_n'] for r in rows)/zeros:.5g}" for k in ("direct","mean")) if zeros else ("NA", "NA")))
 
 
 root = Path(sys.argv[1])
