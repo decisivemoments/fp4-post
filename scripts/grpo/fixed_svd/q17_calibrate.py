@@ -12,8 +12,9 @@ from rollout_cuda_graph import generate_with_cuda_graph
 
 
 def prompts(root, base):
+    from boxed_guard import validate
+    validate(root.parent/'train-data')
     data = pq.read_table(root.parent/'train-data/train.parquet', columns=['prompt'])
-    assert len(data) == 100818
     ids = random.Random(42).sample(range(len(data)), 256)
     if not (root/'manifest.json').exists():
         (root/'manifest.json').write_text(json.dumps(dict(calibration=ids, enable_thinking=False)))

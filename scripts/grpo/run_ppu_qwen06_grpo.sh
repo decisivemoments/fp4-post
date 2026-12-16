@@ -53,17 +53,10 @@ export CUDA_VISIBLE_DEVICES=0,1,2,3,4,5,6,7 OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 
 export TRITON_CACHE_DIR NCCL_DEBUG=WARN
 TRITON_CACHE_DIR=$(mktemp -d /tmp/ppu-qwen06-grpo-triton.XXXXXXXX)
 test -s "$data/manifest.json"
-prompts=$("$python" - "$data/manifest.json" <<'PY'
-import json
-import sys
-with open(sys.argv[1]) as f:
-    print(json.load(f)["train_prompts"])
-PY
-)
+prompts=$("$python" "$PWD/src/grpo/boxed_guard.py" "$data")
 config=configs/grpo/multi_gpu_ds.yaml
 if [[ "$mode" == fixed_all_w_svd_qdq ]]; then
     config="$code/configs/grpo/multi_gpu_ds.yaml"
-    test "$prompts" = 100818
     (cd "$root" && sha256sum -c inputs.sha256)
     log "preflight: fixed QDQ W-SVD, calibrated all channels"
     CUDA_VISIBLE_DEVICES=0 "$python" -u "$code/scripts/grpo/fixed_svd/ppu_smoke.py" \

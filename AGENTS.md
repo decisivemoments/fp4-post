@@ -22,5 +22,7 @@
 
 ## 创智 PPU 实例
 
+- PPU DeepMath GRPO 新实验使用[已归档的 boxed 数据](data/deepmath-boxed-v1/README.md)。启动前核对训练集和校准题单摘要，按模型重算或核对固定 mean 与中心化 amax，并检查判分正负例和 position IDs。旧裸答案数据仅用于历史复现与诊断。
+
 - 用户讨论创智 PPU 工作区，或用 `test`、`post1`、`post2`、`tmux 0/1/2` 或 `public/zjy_workspace` 指代其中的实例、连接或目录时，先读 [创智 PPU 实例与共享盘](docs/inspire_ppu_workspace.md)。
 - 创智 PPU 的长时间训练、评测队列和大文件下载必须在目标服务器内部的 tmux 会话启动。本机网络有时会中断，本机 tmux 仅用于连接和查看。启动前确认会话所在实例并把实验日志写到共享盘。 [远端 tmux 操作](docs/inspire_ppu_workspace.md#长时间实验在服务器内部启动)

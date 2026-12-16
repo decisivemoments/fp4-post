@@ -6,6 +6,7 @@ root=$2
 role=$3
 cd "$w/fp4-post"
 [[ -n "$TMUX" && $(hostname) == "$role"--* && ! -e $root/batch-64 ]]
+python3 src/grpo/boxed_guard.py "$root/../train-data"
 (cd "$root" && sha256sum -c inputs.sha256)
 case "$role" in
     post1|kvcache4) mode=fixed_all_direct_qdq ;;

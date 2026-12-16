@@ -751,9 +751,22 @@ def main(script_args, training_args, model_args, dataset_args):
     elif dataset_args.datasets and not script_args.dataset_name:
         dataset = get_dataset(dataset_args)
     elif not dataset_args.datasets and script_args.dataset_name:
+        folder = Path(script_args.dataset_name)
+        boxed = folder.name == "train-data" and (
+            folder.parent.name in {"ppu-deepmath-boxed-1216", "ppu-32way-direct-and-grpo-2026-12-13"}
+            or (folder / "manifest.json").is_file()
+            and "zwhe99/DeepMath-103K" in (folder / "manifest.json").read_text()
+        )
+        if boxed:
+            from boxed_guard import check_loaded, validate
+            validate(folder)
+            if script_args.reward_funcs != ["accuracy_reward"] or script_args.reward_model_name_or_path:
+                raise ValueError("DeepMath boxed v1 requires accuracy_reward alone")
         dataset = load_dataset(
             script_args.dataset_name, name=script_args.dataset_config, streaming=script_args.dataset_streaming
         )
+        if boxed:
+            check_loaded(dataset[script_args.dataset_train_split], reward_funcs[0])
     else:
         raise ValueError("Either `datasets` or `dataset_name` must be provided.")
 
