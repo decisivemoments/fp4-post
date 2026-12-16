@@ -60,3 +60,41 @@ CUDA_VISIBLE_DEVICES='' OMP_NUM_THREADS=4 MKL_NUM_THREADS=4 PYTHONPATH="$root/co
 | FP32 查表 | 7.7570% | 3.2397% |
 
 相对 BF16 查表，194,472 个值不同（0.5047%）。单独把归一化后的分段映射改用 FP32 计算，舍入结果变化的数量也是 194,472，全部位于 BF16 映射产生的半整数处。结果支持中间舍入解释。保留现有实现以便与两条 PPU FP4 基线比较。该检查限于 CPU 激活样本，未对原生 NVFP4、权重或整网梯度做跨设备逐值验证。
+
+## 12 月 16 日 post3 位置对齐对照
+
+08:08:04（上海时间）在 post3 服务器内部 tmux 会话 q06-aligned-D 排队，保留 test 原 D。此时 Direct 787/1575，已有 700 步断点。Direct 第 762–781 步均值 reward 4.61%、截断率 99.78%、梯度范数 86.24，来自 direct-qdq-g4-post3-20261214.B9XMOl/batch-64/run.log。按用户决定，等 800 步保存后结束 Direct。test 原 D 第 394–413 步对应为 16.72%、97.65%、0.601。上述统计不证明位置处理是退化的起因。
+
+检查实际 code/src/grpo/grpo.py、rollout_cuda_graph.py 及共享环境的 TRL 和 Transformers。旧 D 的生成按 mask 累计编号，训练重算时 TRL 传 input_ids 和 attention_mask，未显式提供 position_ids，Qwen3 默认按含左填充的列号编号。左填充使同一样本的有效位置整体平移，样本内相对间距仍然相同。低精度下数值影响需实测。[Pro 历史回放](pro6000_qwen06_ratio_2026-12-14.md)不能代替本次 PPU 结果。
+
+新组沿用本页 test 的原始初始化、kall.pt、QDQ、W-SVD、G4、模板、每步 512 条、学习率 1e-6、seed 42 和 1575 步目标。只在无缓存且未传位置的前向补齐 position_ids。另在预检中比较左填充、无填充两行的预填充、四次解码和重算位置。保持旧实验目录不变。
+
+以下相对共享盘仓库执行，w 为共享工作区绝对路径。运行目录的 source-commit.txt 依次记录基线与补丁提交。切换进程只适用于当次核实过的 Direct PID，重跑勿复用 PID。
+
+```bash
+b=$PWD/outputs/grpo/ppu-32way-direct-and-grpo-2026-12-13
+src=$b/fixed-all-svd-test-20261215
+r=$b/fixed-all-aligned-post3-20261216
+mkdir "$r" && mkdir "$r/code"
+git archive 009861d src configs/grpo/multi_gpu_ds.yaml scripts/grpo/run_ppu_qwen06_grpo.sh scripts/grpo/fixed_svd/ppu_smoke.py | tar xf - -C "$r/code"
+git archive 227421a scripts/grpo/fixed_svd/{align_q06_snapshot,after_direct_800}.py | tar xf - -C "$r/code"
+git rev-parse 009861d 227421a > "$r/source-commit.txt"
+cp "$src"/{kall.pt,inputs.sha256} "$r/"
+cp "$src/code/zero2-fp32-communication.json" "$r/code/"
+cd "$r"
+mv inputs.sha256 original.sha256
+sha256sum -c original.sha256
+python3 code/scripts/grpo/fixed_svd/align_q06_snapshot.py code
+sha256sum $(awk '{print $2}' original.sha256) code/src/grpo/q06_positions.py code/scripts/grpo/fixed_svd/{align_q06_snapshot,after_direct_800}.py > inputs.sha256
+sha256sum -c inputs.sha256
+printf 'python3 %q %q %q 2902677 >>%q 2>&1\n' "$r/code/scripts/grpo/fixed_svd/after_direct_800.py" "$w" "$r" "$r/handoff.log" > "$r/start.sh"
+tmux new-session -d -s q06-aligned-D "bash $r/start.sh"
+```
+
+handoff.log 记录切换，direct-800-sizes.json 记录两次相隔 15 秒相同的文件大小。检查 trainer_state、latest 和模型、调度器、ZeRO 状态、8 份优化器和 8 份 RNG。文件检查不代表已完成恢复验证。新训练的 queue.log、smoke.log、batch-64/run.log、batch-64/train/ 均在 r 下。
+
+08:09 在 post3 用共享环境的单层随机 Qwen3 CPU 检查新钩子，左填充 7 和 0 个 token 时末位分别为 8、15，四次解码到 12、19，训练重算提示时仍为 8、15。此检查不含实际 PPU 图回放。08:25:23 Direct 793 步，新组仍在等待。
+
+### 学习率复核
+
+08:25 在 110 的 ~/czdata/fp4_post/grpo/ 递归读取 203 个 events.out.tfevents.* 文件，按文件 SHA-256 去重得到 141 个，其中 123 个有 train/learning_rate。按文件内不同 step 计数，至少 100 点的 84 个事件在 args/text_summary 中均为 linear、warmup_steps=0、warmup_ratio=0。事件含续训和重试。Qwen3-1.7B BF16 1782704149 与 full_old 1783089714 均符合 1e-6 × (1 − (step−1)/1529)。[旧轨迹窗口](pro6000_qwen06_fp4_grpo_stability_handoff.md#历史与跨平台对照)已复核。创智 0.6B BF16、Direct、Hadamard、test D 的 batch-64/run.log 分别 1575、793、411、423 步，post2 1.7B 的 batch-16/train.log 200 步，learning_rate 均恒为 1e-6。未做仅改变调度器的配对实验。

@@ -21,3 +21,7 @@
 ```bash
 tmux new-session -d -s q17-recover "bash $r/code/scripts/grpo/fixed_svd/run_q17.sh $w $r $ck >>$r/queue.log 2>&1"
 ```
+
+## 12 月 16 日更新
+
+post2 于 08:06:31 完成第 200 步并正常暂停，queue.log 记录 train exit=0 和 checkpoint-200 路径，08:06:34 起 d/control/paired.log 记录 start 300。截至 08:25 尚未验证恢复。batch-16/train.log 前 200 步学习率均为 1e-6。
