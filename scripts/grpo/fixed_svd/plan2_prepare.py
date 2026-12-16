@@ -5,7 +5,7 @@ import sys
 
 root = Path(sys.argv[1])
 arm = sys.argv[2]
-assert arm in ("resume200", "B-off", "B-default", "D-off", "D-default", "D-gradmean-off")
+assert arm in ("resume200", "B-off", "B-default", "D-off", "D-default", "D-gradmean-off", "D-probe-off")
 patch = runpy.run_path(str(Path(__file__).with_name("align_q06_snapshot.py")))
 replace = patch["replace_once"]
 train, smoke, hook = (patch[k] for k in ("train", "smoke", "hook"))
@@ -134,3 +134,7 @@ if arm == "D-gradmean-off":
         print("G4_FORMULA_OK synthetic zero-half norm direct/mean/total",
               direct[0].float().norm().item(), centered[0].float().norm().item(), g.float().norm().item(), flush=True)
     model.zero_grad(set_to_none=True)''')
+
+if arm == "D-probe-off":
+    probe = runpy.run_path(str(Path(__file__).with_name("probe_g4.py")), run_name="probe_patch")
+    probe["prepare"](root, train, root/"src/Metis/Metis/bitlinear.py", launcher, replace)
