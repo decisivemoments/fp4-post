@@ -5,7 +5,11 @@ w=$1
 rev=$(git rev-parse "$2")
 b="$w/fp4-post/outputs/grpo/ppu-32way-direct-and-grpo-2026-12-13"
 src=$b/fixed-all-svd-test-20261215
-for pair in post1:B-off post3:D-default test:D-off; do
+pairs=(post1:B-off post3:D-default test:D-off)
+if [[ ${3:-} == kvcache4 ]]; then
+    pairs=(kvcache4:B-default)
+fi
+for pair in "${pairs[@]}"; do
     role=${pair%:*}
     arm=${pair#*:}
     root=$b/plan2-$role-$arm-1216
@@ -14,6 +18,9 @@ for pair in post1:B-off post3:D-default test:D-off; do
     git archive 009861d src configs/grpo/multi_gpu_ds.yaml scripts/grpo/run_ppu_qwen06_grpo.sh scripts/grpo/fixed_svd/ppu_smoke.py | tar xf - -C "$root/code"
     git archive "$rev" scripts/grpo/fixed_svd/{plan2_prepare.py,align_q06_snapshot.py,plan2_start.sh,plan2_export.sh} | tar xf - -C "$root/code"
     git rev-parse 009861d "$rev" > "$root/source-commit.txt"
+    if [[ $role == kvcache4 ]]; then
+        git archive "$rev" tools/guard_grpo_checkpoints.py | tar xf - -C "$root/code"
+    fi
     cp "$src/kall.pt" "$root/"
     cp "$src/inputs.sha256" "$root/original.sha256"
     cp "$src/code/zero2-fp32-communication.json" "$root/code/"

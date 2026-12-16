@@ -5,7 +5,7 @@ import sys
 
 root = Path(sys.argv[1])
 arm = sys.argv[2]
-assert arm in ("resume200", "B-off", "D-off", "D-default")
+assert arm in ("resume200", "B-off", "B-default", "D-off", "D-default")
 patch = runpy.run_path(str(Path(__file__).with_name("align_q06_snapshot.py")))
 replace = patch["replace_once"]
 train, smoke, hook = (patch[k] for k in ("train", "smoke", "hook"))
@@ -66,7 +66,9 @@ replace(train, '        kwargs.setdefault("use_cache", script_args.generation_us
             print("TEMPLATE_OK {arm}", tuple(ids.shape), flush=True)
             model._checked_template = True
         kwargs.setdefault("use_cache", script_args.generation_use_cache)''')
-if arm == "B-off":
+if arm == "B-default":
+    replace(launcher, "--save_steps 100", "--save_steps 10")
+if arm in ("B-off", "B-default"):
     # Direct uses the same activation group and STE clamp as the two D branches.
     bit = root/"src/Metis/Metis/bitlinear.py"
     replace(bit, "        mean_width = self.native_moving_mean_width or (16 if self.native_local_mean16 else 0)", """        if self.qdq_peak is not None and not self.is_svd_quant:

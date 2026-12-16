@@ -8,7 +8,7 @@ cd "$w/fp4-post"
 [[ -n "$TMUX" && $(hostname) == "$role"--* && ! -e $root/batch-64 ]]
 (cd "$root" && sha256sum -c inputs.sha256)
 case "$role" in
-    post1) mode=fixed_all_direct_qdq ;;
+    post1|kvcache4) mode=fixed_all_direct_qdq ;;
     test|post3) mode=fixed_all_w_svd_qdq ;;
     *) exit 2 ;;
 esac
