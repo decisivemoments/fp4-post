@@ -4,6 +4,8 @@
 
 **Qwen3-0.6B 的 W-SVD＋Moving Mean64 已有两条历史轨迹。当前不新开、不恢复这条组合，也不补单独的 Moving Mean64。** 最新研究问题是从原始权重出发，在固定 amax 校准规则下，分别测全通道固定均值、W-SVD 和二者交互的影响。
 
+12 月 16 日 08:29:26，post2 完成 [Pro 四组第 300 步配对诊断](qwen06_fixed_full_factorial_2026-12-15.md#12-月-16-日-0830-补查-pro-与-post2)，开始 400 步。paired.log 和 8 份逐条结果显示，PPU QDQ 下 B 与 D 得分接近，重复为 344 与 30 条，各 1024 条。仍待后两档核验。
+
 ## 12 月 16 日 08:25 上海时间
 
 post3 Direct 793/1575，08:08 已在服务器内排队，等待 800 步完整保存后结束 Direct，启动[对齐位置的 0.6B 固定全通道 W-SVD](ppu_qwen06_fixed_all_svd_2026-12-15.md#12-月-16-日-post3-位置对齐对照)，目标 1575，保留 test 原 D（423 步）对照。post1 Hadamard 411 步。证据为各自 run.log 和新组 handoff.log。[post2 1.7B](ppu_qwen17_fixed_2026-12-15.md)在第 200 步正常暂停，08:06:34 开始 300 步配对诊断，见 queue.log 和 paired.log。手机热点转发保持停止。
