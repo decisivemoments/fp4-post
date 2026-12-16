@@ -1,0 +1,3835 @@
+[
+ {
+  "old_index": 542,
+  "id": "91b729492302a5aafafa4dab16b685f768d1e1929c126b09f50b3831f3d693c3",
+  "reasons": [
+   "pro_panel"
+  ],
+  "answers": [
+   "12"
+  ]
+ },
+ {
+  "old_index": 675,
+  "id": "9f1b56b63ed59d178cab1d89b7eefbc5d8fd8c8527316c9f48179f9770404203",
+  "reasons": [
+   "selfcheck"
+  ],
+  "answers": [
+   "(-\\infty, 0] \\cup (\\tfrac12, \\tfrac32]"
+  ]
+ },
+ {
+  "old_index": 1693,
+  "id": "e95502d37948a0428eb5fefe9ba4d570db20df2d71eef0c07bb2e9516fa19de8",
+  "reasons": [
+   "pro_panel"
+  ],
+  "answers": [
+   "X^4 - 2"
+  ]
+ },
+ {
+  "old_index": 1821,
+  "id": "4eb95047883bc3976d858c43b514081863462b0c6aa447557d61fdbb7074cd56",
+  "reasons": [
+   "selfcheck"
+  ],
+  "answers": [
+   "\\left(-\\infty,-\\frac 12\\right)\\cup \\left(-\\frac 12,\\infty\\right)"
+  ]
+ },
+ {
+  "old_index": 2024,
+  "id": "b2262b176d34c4e1db7b4be3e09f45acb17d98e1d54af2743b74f2542aa33aac",
+  "reasons": [
+   "selfcheck"
+  ],
+  "answers": [
+   "\\frac12"
+  ]
+ },
+ {
+  "old_index": 2189,
+  "id": "ff32a6bcf81a73131289dab9d6f19c308f3b00d453d13603aae5fe749db562ea",
+  "reasons": [
+   "pro_panel"
+  ],
+  "answers": [
+   "0"
+  ]
+ },
+ {
+  "old_index": 2852,
+  "id": "2bc3f630ff50550e5cee21c93dc6ee7c684a49eb9d41cbbbc46731e907a6263b",
+  "reasons": [
+   "pro_panel"
+  ],
+  "answers": [
+   "4"
+  ]
+ },
+ {
+  "old_index": 2877,
+  "id": "39738b7ab7fe9a8a5d74bc4bd190a9da5c9d9c26c5b8296ac1bd521e335648d5",
+  "reasons": [
+   "pro_panel"
+  ],
+  "answers": [
+   "True"
+  ]
+ },
+ {
+  "old_index": 3496,
+  "id": "e7f28d527634f2586664cee45c48ce05e07483d9db58c1c0b0fc40d6d0ddef3a",
+  "reasons": [
+   "pro_panel"
+  ],
+  "answers": [
+   "6"
+  ]
+ },
+ {
+  "old_index": 3982,
+  "id": "d8f32d2464a99711cf93b50da95b87c8f68cb0c9a7287f9cfbb30dbdc3af7a52",
+  "reasons": [
+   "selfcheck"
+  ],
+  "answers": [
+   "(0, \\tfrac13] \\cup (1, 2]"
+  ]
+ },
+ {
+  "old_index": 4380,
+  "id": "ce1b5c30fe1d6189253b01ab33e8414f76a13bfaac87e43e0dc3b82f3ca3b1f9",
+  "reasons": [
+   "pro_panel"
+  ],
+  "answers": [
+   "Yes"
+  ]
+ },
+ {
+  "old_index": 4623,
+  "id": "d1cef98ec09c87b3b39360f310f89e4a2dc2bb17b05c2072f2738a6711a186a9",
+  "reasons": [
+   "selfcheck"
+  ],
+  "answers": [
+   "\\dfrac34"
+  ]
+ },
+ {
+  "old_index": 4931,
+  "id": "b0c40d8f25e4aacb58f3729170973c1b893904d730860a65a0c4abf24bfd4ab0",
+  "reasons": [
+   "pro_panel"
+  ],
+  "answers": [
+   "(0, 1]"
+  ]
+ },
+ {
+  "old_index": 5145,
+  "id": "69983f01e3be1f82cc10cc34cb5f4a8c99369be7bd161ee35438849378ba7977",
+  "reasons": [
+   "pro_panel"
+  ],
+  "answers": [
+   "\\dfrac{3}{2}"
+  ]
+ },
+ {
+  "old_index": 5437,
+  "id": "6328b26202c82bb4204f642be5bda64e59786f2d6648f9a24bd886e810863d26",
+  "reasons": [
+   "selfcheck"
+  ],
+  "answers": [
+   "\\frac{625}4"
+  ]
+ },
+ {
+  "old_index": 5860,
+  "id": "c162e069daefdb02d02d9cc95293d1876a6564002b15202ce531f01b6451468c",
+  "reasons": [
+   "pro_panel"
+  ],
+  "answers": [
+   "e^{-(x + 2t)^2}"
+  ]
+ },
+ {
+  "old_index": 5970,
+  "id": "5ec4a5bdef2bd5ad8e9f181299d0ab8b465ad12dc8f442f1b38d718d54f3452b",
+  "reasons": [
+   "selfcheck"
+  ],
+  "answers": [
+   "-\\frac32"
+  ]
+ },
+ {
+  "old_index": 5995,
+  "id": "87262e28cd732ad085bea2868a3f46ca96effeafcda1787d7966c6c5ec9efea9",
+  "reasons": [
+   "pro_panel"
+  ],
+  "answers": [
+   "No"
+  ]
+ },
+ {
+  "old_index": 6401,
+  "id": "0f0f2070d7d93d514d81f234381cf9995ecc2136ffd341bea1ed467d4421cf78",
+  "reasons": [
+   "selfcheck"
+  ],
+  "answers": [
+   "\\frac19"
+  ]
+ },
+ {
+  "old_index": 6708,
+  "id": "c18c7aaa410eedf47d74a68b1e101152e2492287dd124c33504abcea6fac9a69",
+  "reasons": [
+   "pro_panel"
+  ],
+  "answers": [
+   "\\dfrac{14}{3}"
+  ]
+ },
+ {
+  "old_index": 7145,
+  "id": "abcb764c57ebfb1e2081b04b364fe98dd99928b330ade6ba7ecd4c265d2a1a5e",
+  "reasons": [
+   "pro_panel"
+  ],
+  "answers": [
+   "Yes"
+  ]
+ },
+ {
+  "old_index": 7164,
+  "id": "ee9e02ecf5265a8a6b5d26e1519420221ccca33a60c531246c47e5a8e99cd526",
+  "reasons": [
+   "pro_panel"
+  ],
+  "answers": [
+   "1"
+  ]
+ },
+ {
+  "old_index": 7184,
+  "id": "97424a32e4dc2364db15863c84caac76e3ee7428133274f64182526d514e6a19",
+  "reasons": [
+   "selfcheck"
+  ],
+  "answers": [
+   "\\frac94\\pi"
+  ]
+ },
+ {
+  "old_index": 7498,
+  "id": "6024338b3a1966eb545704cf4f691339181f96a8f9baa1fcbcb70f4bb1191571",
+  "reasons": [
+   "pro_panel"
+  ],
+  "answers": [
+   "B"
+  ]
+ },
+ {
+  "old_index": 7506,
+  "id": "3543710c86bb76933ae26dc64b58d5dd6a02073086d2bb830e5833eb551adb04",
+  "reasons": [
+   "pro_panel"
+  ],
+  "answers": [
+   "1"
+  ]
+ },
+ {
+  "old_index": 7581,
+  "id": "fd7e17b66750f58b011218b5f51859d229c522793da13ede40a436762b048d6e",
+  "reasons": [
+   "pro_panel"
+  ],
+  "answers": [
+   "E(x) = e^{kx}"
+  ]
+ },
+ {
+  "old_index": 7731,
+  "id": "eaac5bf6674da2820aaac50c4cfa3c764516276635bccfe224c997358078c929",
+  "reasons": [
+   "pro_panel"
+  ],
+  "answers": [
+   "\\aleph_0"
+  ]
+ },
+ {
+  "old_index": 7753,
+  "id": "72ab081560eb3aaf73def3119372c9151803587a3c46ba16be53ba215f13ef1c",
+  "reasons": [
+   "selfcheck"
+  ],
+  "answers": [
+   "\\left(-\\tfrac52, -\\tfrac52\\right)"
+  ]
+ },
+ {
+  "old_index": 7988,
+  "id": "426b4564ad48a11d38dd2584460dbb82d56160b5a05f5ecba3e266d1b823e611",
+  "reasons": [
+   "pro_panel"
+  ],
+  "answers": [
+   "(\\log(n))^{\\log(\\log(n))} = O(n)"
+  ]
+ },
+ {
+  "old_index": 8097,
+  "id": "dec812e69a41c7acf8ef280a88c8ead613fa052e0a3b04110316eafe7cc9bab3",
+  "reasons": [
+   "pro_panel"
+  ],
+  "answers": [
+   "D"
+  ]
+ },
+ {
+  "old_index": 8639,
+  "id": "508b5d2e1e59d55dd2ac49136bccbd7dc7bfe1c624535403d26259879a9e7073",
+  "reasons": [
+   "selfcheck"
+  ],
+  "answers": [
+   "\\frac12"
+  ]
+ },
+ {
+  "old_index": 8835,
+  "id": "63f4deb22ef84c33a2d0acca948887f700afe20874418ac7cf726ad590ac9481",
+  "reasons": [
+   "pro_panel"
+  ],
+  "answers": [
+   "\\pi \\ln b"
+  ]
+ },
+ {
+  "old_index": 9058,
+  "id": "fea106a0ca5a15cb6debee5dd2492badbf6861ab5f1a911e9e0f98f48fa9dbb7",
+  "reasons": [
+   "selfcheck"
+  ],
+  "answers": [
+   "\\frac1b"
+  ]
+ },
+ {
+  "old_index": 9178,
+  "id": "8ae6e920e25bf07c47a3f215dc354583556710bea75b99df9b903e81ff7fecd1",
+  "reasons": [
+   "pro_panel"
+  ],
+  "answers": [
+   "Yes"
+  ]
+ },
+ {
+  "old_index": 9491,
+  "id": "ba09125723d01b20afc2fc131cbc32b896e39f25fd985e929ec7431e397bf285",
+  "reasons": [
+   "pro_panel"
+  ],
+  "answers": [
+   "-2021!"
+  ]
+ },
+ {
+  "old_index": 10432,
+  "id": "690bea1120a846129faf5bc802bf435e85cc2b62a15029910cb6c4bbcebcd43f",
+  "reasons": [
+   "pro_panel"
+  ],
+  "answers": [
+   "19"
+  ]
+ },
+ {
+  "old_index": 10461,
+  "id": "f9f6ad96656ce64116c0a08de0d835b14aadb94c04576a9eface7358f323105a",
+  "reasons": [
+   "pro_panel"
+  ],
+  "answers": [
+   "1 + \\sqrt{2}"
+  ]
+ },
+ {
+  "old_index": 10524,
+  "id": "6b4d9fb9bddcf49bce1e98669235146a4940e61c0fd87eec1158b694d4a7a382",
+  "reasons": [
+   "selfcheck"
+  ],
+  "answers": [
+   "\\frac56"
+  ]
+ },
+ {
+  "old_index": 10841,
+  "id": "adaa967190e44072ae72537425f385e78f26325d91fd529d6b41d5f05856558d",
+  "reasons": [
+   "selfcheck"
+  ],
+  "answers": [
+   "\\frac14"
+  ]
+ },
+ {
+  "old_index": 10900,
+  "id": "c5749567a3f00e11b189df390d6cdf37de8492448651b55c799429b26ce0119d",
+  "reasons": [
+   "pro_panel"
+  ],
+  "answers": [
+   "4"
+  ]
+ },
+ {
+  "old_index": 11015,
+  "id": "1fc54cfd69481c677a968d4d0396a907ccead29e38905a6882dceb77a67167dc",
+  "reasons": [
+   "selfcheck"
+  ],
+  "answers": [
+   "\\tfrac34"
+  ]
+ },
+ {
+  "old_index": 11059,
+  "id": "47ddd6f1cfe889386961f234c721916d8edd7f50ec479fb93b9d671823ab097c",
+  "reasons": [
+   "pro_panel"
+  ],
+  "answers": [
+   "No"
+  ]
+ },
+ {
+  "old_index": 11449,
+  "id": "d09208f517e30bc2f4d1ebc84521c39c3b3c3c291d92cd58c148b022d2c95582",
+  "reasons": [
+   "pro_panel"
+  ],
+  "answers": [
+   "266.24"
+  ]
+ },
+ {
+  "old_index": 11476,
+  "id": "51c6c33c5d185092426cabc5fad112403ac108728112e8d9cb01f51ea4829461",
+  "reasons": [
+   "pro_panel"
+  ],
+  "answers": [
+   "2"
+  ]
+ },
+ {
+  "old_index": 11796,
+  "id": "4ac00f990b6282e3ad449c27b6fca971b252ccecb1d4bbdd4e8a06e6515d68d8",
+  "reasons": [
+   "selfcheck"
+  ],
+  "answers": [
+   "\\sqrt3-\\sqrt2"
+  ]
+ },
+ {
+  "old_index": 12001,
+  "id": "cbe31760843619814c24b8668470d3bdfbd13bce0350fba966de5d249180818d",
+  "reasons": [
+   "pro_panel"
+  ],
+  "answers": [
+   "Yes"
+  ]
+ },
+ {
+  "old_index": 12313,
+  "id": "e2dd332b3f014158206c9695713fbbea9d52ffb69c6f0d287a14410e57ac51db",
+  "reasons": [
+   "pro_panel"
+  ],
+  "answers": [
+   "f(0)"
+  ]
+ },
+ {
+  "old_index": 12460,
+  "id": "2a26d5b4bd0b2ce76303156cb6cd352fdb4bc00f4997b259e5aee23fc900d1d5",
+  "reasons": [
+   "pro_panel"
+  ],
+  "answers": [
+   "Yes"
+  ]
+ },
+ {
+  "old_index": 12583,
+  "id": "1f912a3a42dba83196bac18ef9b25e68f803fb2cbca4b3f237ecddd14eb4d6ef",
+  "reasons": [
+   "pro_panel"
+  ],
+  "answers": [
+   "Yes"
+  ]
+ },
+ {
+  "old_index": 12593,
+  "id": "dfb0578be9fb97b5dc9d3fa7e300c9f67606c70cbb2a26d15bd340ab781aa87b",
+  "reasons": [
+   "pro_panel"
+  ],
+  "answers": [
+   "Yes"
+  ]
+ },
+ {
+  "old_index": 12855,
+  "id": "2011048c1dd9898ec9f314164c46fbd73a303b4857059ab275aff4fe68ade87d",
+  "reasons": [
+   "pro_panel"
+  ],
+  "answers": [
+   "True"
+  ]
+ },
+ {
+  "old_index": 12937,
+  "id": "c42ac50a33382a1dcb9f734b611419ecffee21151f9286056ee8ae7541cc67a5",
+  "reasons": [
+   "selfcheck"
+  ],
+  "answers": [
+   "\\frac 54"
+  ]
+ },
+ {
+  "old_index": 13389,
+  "id": "8ee38e964796ae4e0e3a1d9b1d0fc56c5475e054312179d18b97e7f0a040508b",
+  "reasons": [
+   "pro_panel"
+  ],
+  "answers": [
+   "0"
+  ]
+ },
+ {
+  "old_index": 13444,
+  "id": "4a5a1402174e137134a5cafaf7093cce27040aff68c165a5d4eec93e84643161",
+  "reasons": [
+   "pro_panel"
+  ],
+  "answers": [
+   "1"
+  ]
+ },
+ {
+  "old_index": 13507,
+  "id": "a03b2ed695a0d61219e98b9ef019b6cb7feb6693dbbccf9ffd397375251be929",
+  "reasons": [
+   "selfcheck"
+  ],
+  "answers": [
+   "\\left(\\frac43, 1\\right)"
+  ]
+ },
+ {
+  "old_index": 13635,
+  "id": "77dd335cc2822fcd654c27d2b7caf979a0cdc7a422844ee65ce9ee1c6c1e4d0d",
+  "reasons": [
+   "pro_panel"
+  ],
+  "answers": [
+   "0"
+  ]
+ },
+ {
+  "old_index": 14282,
+  "id": "afe3ee979e581d2805d6c8559498077f1458e3ef6178950e838a7af0d4f712ab",
+  "reasons": [
+   "pro_panel"
+  ],
+  "answers": [
+   "3^{n-1}"
+  ]
+ },
+ {
+  "old_index": 14456,
+  "id": "0a6b1a0c75e7d2442fe275c8860a0272ee2054036a8a02534ea619a5b87b453c",
+  "reasons": [
+   "selfcheck"
+  ],
+  "answers": [
+   "2007 + \\frac\\pi 2"
+  ]
+ },
+ {
+  "old_index": 14726,
+  "id": "b2d4787a4b8581e371c46903e6dd3e49e82f89ad8b3da03ff349e060802f2f2f",
+  "reasons": [
+   "selfcheck"
+  ],
+  "answers": [
+   "\\frac 13"
+  ]
+ },
+ {
+  "old_index": 15015,
+  "id": "edae836f623e8beb0849fe542f84dbd62584eace997baed7fe6c193f70fa70e3",
+  "reasons": [
+   "pro_panel"
+  ],
+  "answers": [
+   "Yes"
+  ]
+ },
+ {
+  "old_index": 15578,
+  "id": "0f8e7dcb350233f87f1ce6567533a13f290066b9f39a26867526a97192ceac0e",
+  "reasons": [
+   "selfcheck"
+  ],
+  "answers": [
+   "\\frac14"
+  ]
+ },
+ {
+  "old_index": 15637,
+  "id": "69469641b499db04fa1c9b3dac6b88c0d3e0599b1ef1a48901181ccc445fb1f6",
+  "reasons": [
+   "pro_panel"
+  ],
+  "answers": [
+   "Yes"
+  ]
+ },
+ {
+  "old_index": 15720,
+  "id": "68427e0e5a1ac426b710aa55391cd6ce5035d68a5ce4e0acf241d5d2ec959eec",
+  "reasons": [
+   "selfcheck"
+  ],
+  "answers": [
+   "\\frac16"
+  ]
+ },
+ {
+  "old_index": 16015,
+  "id": "00751d4df98267799165f76a25f7f42e939e5057bde22e63007d9ece6151d783",
+  "reasons": [
+   "selfcheck"
+  ],
+  "answers": [
+   "\\frac17"
+  ]
+ },
+ {
+  "old_index": 16726,
+  "id": "a8e2296db386c7043d2407556b2a6c41ef93b62dd305bbf7e83b0973930599c4",
+  "reasons": [
+   "pro_panel"
+  ],
+  "answers": [
+   "12\\pi"
+  ]
+ },
+ {
+  "old_index": 17042,
+  "id": "f94f63160fb55204fc332bbf601220eabb10c216a99a3d92f11c7aef1535d96d",
+  "reasons": [
+   "pro_panel"
+  ],
+  "answers": [
+   "1"
+  ]
+ },
+ {
+  "old_index": 17054,
+  "id": "876b4ed7bdcaa03f94b1825b2f3bdf3806eaaac9639290b4dbc6ffc1b07596ef",
+  "reasons": [
+   "pro_panel"
+  ],
+  "answers": [
+   "True"
+  ]
+ },
+ {
+  "old_index": 17185,
+  "id": "576e883e7110627007d21bd7624f954ecb25aa89aa6dd8d45611fd0becff6b15",
+  "reasons": [
+   "selfcheck"
+  ],
+  "answers": [
+   "\\frac 35"
+  ]
+ },
+ {
+  "old_index": 18322,
+  "id": "c3853c5c9d6007e2123b334dba48748dd28c17afdd6595afe891cfc90a0e9767",
+  "reasons": [
+   "pro_panel"
+  ],
+  "answers": [
+   "No"
+  ]
+ },
+ {
+  "old_index": 18638,
+  "id": "a47faee41f8d44a514b839cb4440723ff400211fa3819cbc8c3a86411bc6ea6d",
+  "reasons": [
+   "pro_panel"
+  ],
+  "answers": [
+   "\\dfrac{e}{4}"
+  ]
+ },
+ {
+  "old_index": 18666,
+  "id": "e3d564b8bacf23f603290b26d453fd40955658c71c9f586d8c92b83c749f53f3",
+  "reasons": [
+   "pro_panel"
+  ],
+  "answers": [
+   "f(x)"
+  ]
+ },
+ {
+  "old_index": 19146,
+  "id": "309f731cb43bed1a9d900d98b90b45e6954848d02dd5fd3a2f429542c315cc60",
+  "reasons": [
+   "selfcheck"
+  ],
+  "answers": [
+   "\\frac19"
+  ]
+ },
+ {
+  "old_index": 19303,
+  "id": "a8748767b23ea31da276ba673b971f6c6dd65898efc837cfe322e7c43acdf95d",
+  "reasons": [
+   "pro_panel"
+  ],
+  "answers": [
+   "0"
+  ]
+ },
+ {
+  "old_index": 19350,
+  "id": "f2abb92ba3dd00a2a3ffb0d0e74509a5d4d9501480df36cd39d587c9c63cd516",
+  "reasons": [
+   "pro_panel"
+  ],
+  "answers": [
+   "2"
+  ]
+ },
+ {
+  "old_index": 19416,
+  "id": "ca67ba82d69cbbac279603a9b580cf965a7d80e33ed5974e86a2cb3298edf0a9",
+  "reasons": [
+   "selfcheck"
+  ],
+  "answers": [
+   "\\frac32"
+  ]
+ },
+ {
+  "old_index": 19920,
+  "id": "c77f89f35c4c8a3d3c374e3c2c4f281e2f86ec89607eb55f9ec676d35f0aadec",
+  "reasons": [
+   "pro_panel"
+  ],
+  "answers": [
+   "\\dfrac{37}{324}"
+  ]
+ },
+ {
+  "old_index": 20060,
+  "id": "3d30877c59dda7d31dd5ac1b73116eaf0f70cd7a3c4b8519b703fb0876412aea",
+  "reasons": [
+   "pro_panel"
+  ],
+  "answers": [
+   "61"
+  ]
+ },
+ {
+  "old_index": 20741,
+  "id": "d3ad72c6da6737875977bba3277d39b4b00d8f18ebb706b957372b5f23695cbd",
+  "reasons": [
+   "selfcheck"
+  ],
+  "answers": [
+   "\\frac94"
+  ]
+ },
+ {
+  "old_index": 20968,
+  "id": "96dc8a58d33b4ee90bca1c61802acf758817095f29ed47aec9444096991f7dc5",
+  "reasons": [
+   "selfcheck"
+  ],
+  "answers": [
+   "\\frac43"
+  ]
+ },
+ {
+  "old_index": 21087,
+  "id": "9e4b1b90b55c02754a83347b4811896a945e82560a97b68c20da8f85f152883b",
+  "reasons": [
+   "pro_panel"
+  ],
+  "answers": [
+   "1"
+  ]
+ },
+ {
+  "old_index": 21340,
+  "id": "5600bff9ef7310f7593520985abe6b6c03716293bdb262935a8cf4e06014f01b",
+  "reasons": [
+   "pro_panel"
+  ],
+  "answers": [
+   "100"
+  ]
+ },
+ {
+  "old_index": 21544,
+  "id": "2db917805f1649f33b8b0aaa035113ea8295af60ed8719a976b2cbb0cf1b4292",
+  "reasons": [
+   "pro_panel"
+  ],
+  "answers": [
+   "2"
+  ]
+ },
+ {
+  "old_index": 21715,
+  "id": "ab9655df23a536e4d558447cbbb66af4f4a7ddc9a94e387a280704241f2b0ff9",
+  "reasons": [
+   "selfcheck"
+  ],
+  "answers": [
+   "\\frac 18"
+  ]
+ },
+ {
+  "old_index": 22027,
+  "id": "578511b7a524e6eb96d2db27e6f9803d23d172ebc5a7f02cf58acf4a24582616",
+  "reasons": [
+   "blank"
+  ],
+  "answers": [
+   ""
+  ]
+ },
+ {
+  "old_index": 22184,
+  "id": "8b57fb9dffdee93fd68cc5c73131b39bd13ef6173c9a2ce50593762c5478b44a",
+  "reasons": [
+   "pro_panel"
+  ],
+  "answers": [
+   "No"
+  ]
+ },
+ {
+  "old_index": 23031,
+  "id": "3858e6e765216b31f1ef338dcae22340099fc805704ed7d7a0419538f2037e98",
+  "reasons": [
+   "pro_panel"
+  ],
+  "answers": [
+   "Yes"
+  ]
+ },
+ {
+  "old_index": 23097,
+  "id": "019541d52f2bb508433bed48516aa339397b821859a0d185b5c628a6130867e6",
+  "reasons": [
+   "pro_panel"
+  ],
+  "answers": [
+   "A"
+  ]
+ },
+ {
+  "old_index": 23271,
+  "id": "cc2983ffe30dab60e58cccba87c849c6d1ac6ca6b9040b3af95c78ea48e87d9b",
+  "reasons": [
+   "selfcheck"
+  ],
+  "answers": [
+   "\\frac{2\\sqrt6}{5}"
+  ]
+ },
+ {
+  "old_index": 23668,
+  "id": "111ad7538049e03394334a6c5e53f5c7a3a5d29f59e7cd65767e4103b13aca0a",
+  "reasons": [
+   "pro_panel"
+  ],
+  "answers": [
+   "5"
+  ]
+ },
+ {
+  "old_index": 23679,
+  "id": "c3a8d6d255d8e95df43e48d916c04321451c4e6c31fbf06c905c407f0242563c",
+  "reasons": [
+   "selfcheck"
+  ],
+  "answers": [
+   "-\\frac1{2x}"
+  ]
+ },
+ {
+  "old_index": 24088,
+  "id": "2ce0f6689c852c89e2bd60ebbb4f146b879f1ab586debc9000f84f1c4de0318c",
+  "reasons": [
+   "pro_panel"
+  ],
+  "answers": [
+   "Yes"
+  ]
+ },
+ {
+  "old_index": 24143,
+  "id": "67cb69bb016c2d992dab1d8e7a6833ea49ebe93445152bc26e1391a94202e37d",
+  "reasons": [
+   "selfcheck"
+  ],
+  "answers": [
+   "3-\\sqrt7"
+  ]
+ },
+ {
+  "old_index": 24863,
+  "id": "8a224c192b5907998af068c028be020be723c7353dd67821ea7e8b6e4fed831e",
+  "reasons": [
+   "pro_panel"
+  ],
+  "answers": [
+   "1 + \\sqrt{5}"
+  ]
+ },
+ {
+  "old_index": 24935,
+  "id": "f547d4cd381f4640a3b0e540332f2069765495ec9ad02ff731cb6c25691a3bae",
+  "reasons": [
+   "selfcheck"
+  ],
+  "answers": [
+   "[-1, -\\tfrac12) \\cup (-\\tfrac12, 0) \\cup (0, 1) \\cup (1, \\infty)"
+  ]
+ },
+ {
+  "old_index": 25185,
+  "id": "66b2118674fe92f008afbca83be1eb8339cded13d86a9da07273071373136ad2",
+  "reasons": [
+   "pro_panel"
+  ],
+  "answers": [
+   "Yes"
+  ]
+ },
+ {
+  "old_index": 25940,
+  "id": "337359e6ecf79c76bd052134841b06ee68ba7d2080b279f63cd0812505e6a5c0",
+  "reasons": [
+   "pro_panel"
+  ],
+  "answers": [
+   "0"
+  ]
+ },
+ {
+  "old_index": 26333,
+  "id": "959d21e4f1ea411bc048f8377a43b95f1adf1e926fd55776c71a2e6165d258e6",
+  "reasons": [
+   "selfcheck"
+  ],
+  "answers": [
+   "(\\tfrac83, 3]"
+  ]
+ },
+ {
+  "old_index": 26408,
+  "id": "527d7bedc0f50d434dc3dfdb76ba4f8d663740cf801020e03dd3c87386bd417f",
+  "reasons": [
+   "pro_panel"
+  ],
+  "answers": [
+   "B"
+  ]
+ },
+ {
+  "old_index": 26685,
+  "id": "7325a0c452433df343162cb70530eccaf8571a28dbccf4cbc9140acc8f46c9bf",
+  "reasons": [
+   "pro_panel"
+  ],
+  "answers": [
+   "0"
+  ]
+ },
+ {
+  "old_index": 26919,
+  "id": "bc8d9d467dfd2c4e6436a169c4d118045f64dbea265661d37102c5a6c67d400a",
+  "reasons": [
+   "pro_panel"
+  ],
+  "answers": [
+   "2"
+  ]
+ },
+ {
+  "old_index": 27294,
+  "id": "c3faf71b41ada4717ae4d762e47ec347399d288109b3c1d67f046c444d6098ba",
+  "reasons": [
+   "pro_panel"
+  ],
+  "answers": [
+   "3"
+  ]
+ },
+ {
+  "old_index": 27457,
+  "id": "aa1b9d94a5a7c3850b29b7a1b6e2fe087d80fa9c9a4f35145a310af83c8590b0",
+  "reasons": [
+   "pro_panel"
+  ],
+  "answers": [
+   "3118"
+  ]
+ },
+ {
+  "old_index": 27678,
+  "id": "5d3afc497e29099f60d82409e5e5bfbc508c0bc6a3b579cc8239ceff134c69ec",
+  "reasons": [
+   "pro_panel"
+  ],
+  "answers": [
+   "0"
+  ]
+ },
+ {
+  "old_index": 28153,
+  "id": "54500efd91072ec2872bff3314e14e6581829716241a685f2af4157849042f30",
+  "reasons": [
+   "pro_panel"
+  ],
+  "answers": [
+   "8 - 2\\sqrt{x}"
+  ]
+ },
+ {
+  "old_index": 28232,
+  "id": "e9532d452fb3c052a0e9c4a2fdc518eadd04da673f28806c5b7379bb1971752c",
+  "reasons": [
+   "pro_panel"
+  ],
+  "answers": [
+   "3"
+  ]
+ },
+ {
+  "old_index": 29016,
+  "id": "dd80ba306ed9a5e1114bbe7789c2a05e891f47759cace74776e10381aff8a445",
+  "reasons": [
+   "pro_panel"
+  ],
+  "answers": [
+   "Yes"
+  ]
+ },
+ {
+  "old_index": 29392,
+  "id": "7a32dac8a33494231d39dbfe0e0e489ee52a890f7e5bf2b54129f6115db67acd",
+  "reasons": [
+   "pro_panel"
+  ],
+  "answers": [
+   "0"
+  ]
+ },
+ {
+  "old_index": 29411,
+  "id": "ee9d7958563adf2fa7dc67c2706e1248e07f666a6fa03bbf3e493928ef1f5cb1",
+  "reasons": [
+   "selfcheck"
+  ],
+  "answers": [
+   "3\\sqrt3"
+  ]
+ },
+ {
+  "old_index": 29605,
+  "id": "f10866a130b4cd3cf2629293bd22e3a4fcf3b8aa7d3da9b34495cbb9b8a24f9f",
+  "reasons": [
+   "pro_panel"
+  ],
+  "answers": [
+   "2"
+  ]
+ },
+ {
+  "old_index": 29739,
+  "id": "f38edcfda3a0516abd8f7632dc03ddaa8f445db0cd64e887ccd93a8d0493358c",
+  "reasons": [
+   "pro_panel"
+  ],
+  "answers": [
+   "Yes"
+  ]
+ },
+ {
+  "old_index": 30018,
+  "id": "aa1a6015573cfdfce76ad5815fade21ef605ac893c15cfa83f07bb517db134d2",
+  "reasons": [
+   "pro_panel"
+  ],
+  "answers": [
+   "2"
+  ]
+ },
+ {
+  "old_index": 30176,
+  "id": "3344c102859925b6eeecfb61ed780354ffab019f5c8fdaffc754ae47c9a4df60",
+  "reasons": [
+   "pro_panel"
+  ],
+  "answers": [
+   "No"
+  ]
+ },
+ {
+  "old_index": 30242,
+  "id": "6d90638a4b58f26ce22b65f251779672efb28efc6ef2617fc25cdab1a02b02b5",
+  "reasons": [
+   "selfcheck"
+  ],
+  "answers": [
+   "\\tfrac 94"
+  ]
+ },
+ {
+  "old_index": 30409,
+  "id": "1ab29df967556dc4de38521bf47b350d69e9a54be2ff5bf50708571379dad519",
+  "reasons": [
+   "selfcheck"
+  ],
+  "answers": [
+   "-\\frac12"
+  ]
+ },
+ {
+  "old_index": 30449,
+  "id": "1e832f15793becff9e85ba6e4d51bdd6d36e67911ed1a232b9b58dea1cc962a8",
+  "reasons": [
+   "selfcheck"
+  ],
+  "answers": [
+   "8\\sqrt2"
+  ]
+ },
+ {
+  "old_index": 31690,
+  "id": "25efa2068ca3b23e3d36a491d7bc88a64e6eb1cc14fdfa6eee9b987960089090",
+  "reasons": [
+   "pro_panel"
+  ],
+  "answers": [
+   "n! \\sum_{k=1}^{n} \\frac{1}{k}"
+  ]
+ },
+ {
+  "old_index": 31899,
+  "id": "e330ce0de774978257be7145efa1a65ce4172d68c1c694c4c99ccd39b82b250a",
+  "reasons": [
+   "pro_panel"
+  ],
+  "answers": [
+   "\\dfrac{8\\pi}{9}"
+  ]
+ },
+ {
+  "old_index": 31988,
+  "id": "1d4dda3ccf188db1106e221379cca2a116058196bab67b25af706278a24e1f13",
+  "reasons": [
+   "selfcheck"
+  ],
+  "answers": [
+   "1+\\sqrt 2,\\ 1-\\sqrt 2,\\ 2+\\sqrt 3,\\ 2-\\sqrt 3"
+  ]
+ },
+ {
+  "old_index": 32259,
+  "id": "2f9f71880d38219a89ec9bbfdb0bcaac855ca3f892d733d5761a1b78612d1299",
+  "reasons": [
+   "selfcheck"
+  ],
+  "answers": [
+   "\\tfrac{16}3"
+  ]
+ },
+ {
+  "old_index": 32458,
+  "id": "229d6e0e0804f6227dd2a396d95c469d897eb1810986b255206d3e962f206c2a",
+  "reasons": [
+   "selfcheck"
+  ],
+  "answers": [
+   "-\\frac12"
+  ]
+ },
+ {
+  "old_index": 32488,
+  "id": "fabf13321e7e4a01b4baf27b7782334c5daf662a2cf59a9c0e34cc3eabd21011",
+  "reasons": [
+   "selfcheck"
+  ],
+  "answers": [
+   "7\\sqrt2"
+  ]
+ },
+ {
+  "old_index": 33231,
+  "id": "7ad96dcd5d5d41c677df855ad438e4d645c8edb759315616e5a11eae0baa021e",
+  "reasons": [
+   "pro_panel"
+  ],
+  "answers": [
+   "Yes"
+  ]
+ },
+ {
+  "old_index": 33620,
+  "id": "f0cc238f49959876db2a05b24e8607d21392db72e30adcd716aa64b1017aff4b",
+  "reasons": [
+   "selfcheck"
+  ],
+  "answers": [
+   "\\frac{\\sqrt6}2"
+  ]
+ },
+ {
+  "old_index": 33630,
+  "id": "a65f8872299fd9ca8ee2e82db199f05702403c3e65fa248d92cc4b72a87214a6",
+  "reasons": [
+   "pro_panel"
+  ],
+  "answers": [
+   "2\\alpha"
+  ]
+ },
+ {
+  "old_index": 33824,
+  "id": "fc40a78d22b04629bcf5d6adf376fe1a2dbbfedbd5eed8742981fafd1325298b",
+  "reasons": [
+   "pro_panel"
+  ],
+  "answers": [
+   "0"
+  ]
+ },
+ {
+  "old_index": 33833,
+  "id": "735bc169892c0d9d6480e6e1e747cd1ff19234eaafcb05d73137b9eefe39881b",
+  "reasons": [
+   "pro_panel"
+  ],
+  "answers": [
+   "No"
+  ]
+ },
+ {
+  "old_index": 34394,
+  "id": "cde6e6b9558ebbe16207848e438b3e4a4102f2238cee09a9eadd5b0ff23b1a88",
+  "reasons": [
+   "selfcheck"
+  ],
+  "answers": [
+   "3+4\\sqrt2"
+  ]
+ },
+ {
+  "old_index": 34514,
+  "id": "5fcf68d1fbc4403d3ca3598cef3e92996fa4b7aec3a31ec2221f0b0726736d7c",
+  "reasons": [
+   "selfcheck"
+  ],
+  "answers": [
+   "\\tfrac{41}2"
+  ]
+ },
+ {
+  "old_index": 35471,
+  "id": "d8baf978afb98648374f623df4fd97a002de3b1ba9bed950bf8cb3ecdd5d4e5b",
+  "reasons": [
+   "pro_panel"
+  ],
+  "answers": [
+   "4"
+  ]
+ },
+ {
+  "old_index": 35690,
+  "id": "0aec956d2bdcf632246d95c0e8f6beaded85b0854aed4d3ceaccf0279e84841c",
+  "reasons": [
+   "selfcheck"
+  ],
+  "answers": [
+   "4+2\\sqrt3"
+  ]
+ },
+ {
+  "old_index": 35884,
+  "id": "3ec106d35e4c2b182575978e1dd19ea84c6ecf0ca518adbb22d0f3eaac48b73a",
+  "reasons": [
+   "pro_panel"
+  ],
+  "answers": [
+   "0"
+  ]
+ },
+ {
+  "old_index": 36931,
+  "id": "6dd43b51406c8a196b1fce913aa5f475b845bcb5ef6e00ccf563258c28eeefc4",
+  "reasons": [
+   "selfcheck"
+  ],
+  "answers": [
+   "3\\frac18"
+  ]
+ },
+ {
+  "old_index": 37265,
+  "id": "7739a3ed41ae532389cb4d4ad5b0795adf37437b66ca635bca009733a7860ebb",
+  "reasons": [
+   "selfcheck"
+  ],
+  "answers": [
+   "\\frac32"
+  ]
+ },
+ {
+  "old_index": 37375,
+  "id": "d9069f3374a9803cb36450ebd3853822b84d49b0af6248f5aed8f34595418070",
+  "reasons": [
+   "selfcheck"
+  ],
+  "answers": [
+   "\\frac 97"
+  ]
+ },
+ {
+  "old_index": 37693,
+  "id": "cc45aef05e1dd7d19b6ea972e4e5f34b99b3935f193ebc17779af527ef9973c2",
+  "reasons": [
+   "pro_panel"
+  ],
+  "answers": [
+   "x^4 + 1"
+  ]
+ },
+ {
+  "old_index": 38158,
+  "id": "8964d1c50bcf2860cf03074be50c4442b4ba18b938564f54242d1c81d1f1e049",
+  "reasons": [
+   "pro_panel"
+  ],
+  "answers": [
+   "Yes"
+  ]
+ },
+ {
+  "old_index": 38328,
+  "id": "327a022fea8d13d9e0dbb5886796ff7cfd31f51df9a85e9a45d1fd9e64eb48d5",
+  "reasons": [
+   "selfcheck"
+  ],
+  "answers": [
+   "[-\\tfrac18, \\tfrac98]"
+  ]
+ },
+ {
+  "old_index": 38574,
+  "id": "fb1cd15ae5a28b52d05874a3e575be58beaa2faeedba5b1adc4aa0a8a5db7a66",
+  "reasons": [
+   "pro_panel"
+  ],
+  "answers": [
+   "\\dfrac{175}{2}"
+  ]
+ },
+ {
+  "old_index": 39376,
+  "id": "084c6d88f33598666d282ac33a41563eb0fc91f21230195147ef2fdb24bfdcce",
+  "reasons": [
+   "pro_panel"
+  ],
+  "answers": [
+   "D"
+  ]
+ },
+ {
+  "old_index": 39484,
+  "id": "ba3a1f6fa097faca14a87de0a74d60733465e4de72c6aa74cea830e4f5b9b48c",
+  "reasons": [
+   "selfcheck"
+  ],
+  "answers": [
+   "\\frac 79"
+  ]
+ },
+ {
+  "old_index": 40252,
+  "id": "f414451af98e040a686824ee488bb8ce2a09da8dc11fa100d8cf845bf185ddc3",
+  "reasons": [
+   "pro_panel"
+  ],
+  "answers": [
+   "Yes"
+  ]
+ },
+ {
+  "old_index": 40310,
+  "id": "6ad0c704e525aeff23332f72c08c4c211b3a3d4068cd6f734831472bfb6a8c38",
+  "reasons": [
+   "pro_panel"
+  ],
+  "answers": [
+   "u(x, t) = x + t"
+  ]
+ },
+ {
+  "old_index": 40539,
+  "id": "806d1a0a0e589d68c4ddd549396f183f06f86d412111222ae219a1006e4cf2b6",
+  "reasons": [
+   "pro_panel"
+  ],
+  "answers": [
+   "0"
+  ]
+ },
+ {
+  "old_index": 40840,
+  "id": "233dbd464ed0d1fe01c4f2cf2ee5236be9a2a0db423acaac20a8daa6d48f63c8",
+  "reasons": [
+   "pro_panel"
+  ],
+  "answers": [
+   "\\dfrac{1}{3}"
+  ]
+ },
+ {
+  "old_index": 41082,
+  "id": "1ba047b18d838f5ff8a1562f734e9c14cf2b047b7b89a4a581f259bfcbaf39a8",
+  "reasons": [
+   "selfcheck"
+  ],
+  "answers": [
+   "\\frac1{72}"
+  ]
+ },
+ {
+  "old_index": 41263,
+  "id": "5a30dab7c9ea8811168642802bc89e5aece40b7ee0fbafd0f797ff4930ea6034",
+  "reasons": [
+   "selfcheck"
+  ],
+  "answers": [
+   "\\frac13"
+  ]
+ },
+ {
+  "old_index": 41306,
+  "id": "dda682165896f2c9877e19dd8511b32e4ca72791e48d329c211b10bda61adcfd",
+  "reasons": [
+   "selfcheck"
+  ],
+  "answers": [
+   "10\\sqrt 2"
+  ]
+ },
+ {
+  "old_index": 41537,
+  "id": "230cc00e40fff6bb381c398b5ee54a5c8d1d8357cbb6c1886b99c15bcfce5dd8",
+  "reasons": [
+   "pro_panel"
+  ],
+  "answers": [
+   "x^3 - x"
+  ]
+ },
+ {
+  "old_index": 41883,
+  "id": "06d622515d849de71ad8284643a749f7af2025c1cd63011594854dd4956832c5",
+  "reasons": [
+   "selfcheck"
+  ],
+  "answers": [
+   "\\frac32"
+  ]
+ },
+ {
+  "old_index": 42039,
+  "id": "155bc76c080f548de43c0091dd4f338571e9250fc63961e68713b2d94e70d30b",
+  "reasons": [
+   "pro_panel"
+  ],
+  "answers": [
+   "-\\dfrac{3}{4}"
+  ]
+ },
+ {
+  "old_index": 42235,
+  "id": "6d8431977a220bd1ae403b6dbdfc428f1fe960296a6abd31a6f38b7c6788346e",
+  "reasons": [
+   "pro_panel"
+  ],
+  "answers": [
+   "\\mathbb{R}"
+  ]
+ },
+ {
+  "old_index": 42439,
+  "id": "6935c61f6dc2bbbdd51ce703ef435f67814aeb8212bdb64d0c503dd91faa792b",
+  "reasons": [
+   "pro_panel"
+  ],
+  "answers": [
+   "30"
+  ]
+ },
+ {
+  "old_index": 42443,
+  "id": "42dc679e6796238d13cf855c21949568c20c69b18e521f378f6c8cf79db17e98",
+  "reasons": [
+   "pro_panel"
+  ],
+  "answers": [
+   "Correct"
+  ]
+ },
+ {
+  "old_index": 42587,
+  "id": "9e604a0e2aa27c547953ff1d5e2998eff0bb9ba7d9c9e7aa28c6ed1581d6dd77",
+  "reasons": [
+   "pro_panel"
+  ],
+  "answers": [
+   "No"
+  ]
+ },
+ {
+  "old_index": 42601,
+  "id": "801415ef218b36e308e7b5c9dc507ac9e998b762256059d358274c81c03b6099",
+  "reasons": [
+   "pro_panel"
+  ],
+  "answers": [
+   "0"
+  ]
+ },
+ {
+  "old_index": 42626,
+  "id": "c6e56a83858abf0acb115f99d9c61506165798e28c090ba99fe0dadda90f7e62",
+  "reasons": [
+   "pro_panel"
+  ],
+  "answers": [
+   "3x^2 + 4x + 1"
+  ]
+ },
+ {
+  "old_index": 42748,
+  "id": "cf9f504a6e6b15ca6a442a8ed609584e93a4d96b53fdd5d19ddf748819e185d0",
+  "reasons": [
+   "pro_panel"
+  ],
+  "answers": [
+   "\\dfrac{1}{10}"
+  ]
+ },
+ {
+  "old_index": 42931,
+  "id": "e9c93f5c81c459f65165d03583d8c2513e91a71a0ffaa923acf5ba22ad10f996",
+  "reasons": [
+   "selfcheck"
+  ],
+  "answers": [
+   "\\dfrac 3 8"
+  ]
+ },
+ {
+  "old_index": 43120,
+  "id": "2ac098f4850c231da7e6dcccfc6bbdb5ce8139b8aca9c89db9ce4a10f2db0551",
+  "reasons": [
+   "pro_panel"
+  ],
+  "answers": [
+   "301"
+  ]
+ },
+ {
+  "old_index": 43511,
+  "id": "9c70321f45866bedb8bb063a3f9d5b1fdb588253781e31d78dbe986033fc8536",
+  "reasons": [
+   "pro_panel"
+  ],
+  "answers": [
+   "1"
+  ]
+ },
+ {
+  "old_index": 43563,
+  "id": "ca138f9e46ad852585a08c616a685193912794f8ae817039230f7456afbec8f8",
+  "reasons": [
+   "selfcheck"
+  ],
+  "answers": [
+   "\\frac23"
+  ]
+ },
+ {
+  "old_index": 43605,
+  "id": "4354416a61a490f4d1bfb7ab810ad21bb21348fba6a01b7d325d38a7467a5621",
+  "reasons": [
+   "pro_panel"
+  ],
+  "answers": [
+   "\\dfrac{3\\pi}{2}"
+  ]
+ },
+ {
+  "old_index": 43911,
+  "id": "a6fb8a37617e0d0a0ae0a2e08e0120aa2e3d264e788cc2aadb071a4d728177ea",
+  "reasons": [
+   "pro_panel"
+  ],
+  "answers": [
+   "\\ln(k+1)"
+  ]
+ },
+ {
+  "old_index": 43985,
+  "id": "8fd9732b666c822ed97c10d45eb908e639e3d111c5827c80731d861476ec6c13",
+  "reasons": [
+   "pro_panel"
+  ],
+  "answers": [
+   "\\infty"
+  ]
+ },
+ {
+  "old_index": 44306,
+  "id": "6225206beaa4729f90e684e624f5c8d2f92a7564dd2abb101c311e7e094f69aa",
+  "reasons": [
+   "pro_panel"
+  ],
+  "answers": [
+   "\\dfrac{d}{e}"
+  ]
+ },
+ {
+  "old_index": 44462,
+  "id": "266f7814c957d09b8d3d5f70ab32c5e7bcb8b565c8cabb51cd34646a1dbcd722",
+  "reasons": [
+   "pro_panel"
+  ],
+  "answers": [
+   "\\dfrac{22}{3}"
+  ]
+ },
+ {
+  "old_index": 44758,
+  "id": "098592685b605795ef03f8384cfd52b7a880a17f6fdb5108386a787652786ccc",
+  "reasons": [
+   "pro_panel"
+  ],
+  "answers": [
+   "\\infty"
+  ]
+ },
+ {
+  "old_index": 44836,
+  "id": "9e28c508191434048a9b4bc9372796a97cfb5ed82bcb0aa789d799ec9f640174",
+  "reasons": [
+   "pro_panel"
+  ],
+  "answers": [
+   "30x^2 - 36x + 9"
+  ]
+ },
+ {
+  "old_index": 45066,
+  "id": "9b3203b64f7045e4fc9d90b88f8d51239a284c25d2066ce67e37228aab774f5b",
+  "reasons": [
+   "pro_panel"
+  ],
+  "answers": [
+   "0"
+  ]
+ },
+ {
+  "old_index": 46592,
+  "id": "0dd55cb0ea1eadec900decbe4a85bc591967ef5cba43fb75225f4299aff546f9",
+  "reasons": [
+   "pro_panel"
+  ],
+  "answers": [
+   "True"
+  ]
+ },
+ {
+  "old_index": 47622,
+  "id": "3190eb08d8308e6fbc3f9ead183c466765da48b10e0033cf63648dcfd2e72ac2",
+  "reasons": [
+   "pro_panel"
+  ],
+  "answers": [
+   "Yes"
+  ]
+ },
+ {
+  "old_index": 47647,
+  "id": "dae88680c9e050dc1f926df8f34d64bc4adf16d4386ef0023c1a562704ebf14c",
+  "reasons": [
+   "pro_panel"
+  ],
+  "answers": [
+   "1"
+  ]
+ },
+ {
+  "old_index": 47711,
+  "id": "35d5c3da49426521f62c7ca14e2a60315c1844e6a5736a5272fb8b3174f1825d",
+  "reasons": [
+   "pro_panel"
+  ],
+  "answers": [
+   "0"
+  ]
+ },
+ {
+  "old_index": 47786,
+  "id": "65df9e1ad12b6ed87855984ca1a01f0f217809127c369a0c61af8a4750d82ffc",
+  "reasons": [
+   "pro_panel"
+  ],
+  "answers": [
+   "\\mathbb{R}"
+  ]
+ },
+ {
+  "old_index": 48637,
+  "id": "675d5b49df7913f34d6d62448d28da8e48f5b679d51cea459b303f56acfb340e",
+  "reasons": [
+   "pro_panel"
+  ],
+  "answers": [
+   "\\Theta(n)"
+  ]
+ },
+ {
+  "old_index": 48710,
+  "id": "2a06b44f654994f513edbab0fd12c211d2bea32c0db18e17420f1d39c409b3e6",
+  "reasons": [
+   "pro_panel"
+  ],
+  "answers": [
+   "1.386"
+  ]
+ },
+ {
+  "old_index": 48993,
+  "id": "e300068c8c256d58d9b7a4175a5c6c1593c3d5054462f3d73ec690dd73ce7371",
+  "reasons": [
+   "pro_panel"
+  ],
+  "answers": [
+   "10"
+  ]
+ },
+ {
+  "old_index": 49017,
+  "id": "6c165e544a08017ded52f1a4fabaa5d2d7fa8e6edb12c4ae00f01fb5589bd2e9",
+  "reasons": [
+   "pro_panel"
+  ],
+  "answers": [
+   "-10"
+  ]
+ },
+ {
+  "old_index": 49445,
+  "id": "8b80e5a64b92294cd7d97970bbc8cb319cdc25573f9cf5fc7509b9677ec3ecad",
+  "reasons": [
+   "pro_panel"
+  ],
+  "answers": [
+   "1488000"
+  ]
+ },
+ {
+  "old_index": 49471,
+  "id": "8c81719c28b4222492aa1f357bab312aee2d9e5502b720f150ab002db4c84e0c",
+  "reasons": [
+   "pro_panel"
+  ],
+  "answers": [
+   "0"
+  ]
+ },
+ {
+  "old_index": 49615,
+  "id": "ab3787d3655776a24254a7af55d72a450874ebf82d3eb2cf3ea7e1ea6450a1f3",
+  "reasons": [
+   "pro_panel"
+  ],
+  "answers": [
+   "True"
+  ]
+ },
+ {
+  "old_index": 50301,
+  "id": "53a695fcf2fca4c602fe9ac6d97794bb1e28180365d099cb1a5ab1bce09234bd",
+  "reasons": [
+   "pro_panel"
+  ],
+  "answers": [
+   "0"
+  ]
+ },
+ {
+  "old_index": 50914,
+  "id": "4a01df8a6b47be13f153f5d83054636ada2040018382145ebd9b0031db363a43",
+  "reasons": [
+   "pro_panel"
+  ],
+  "answers": [
+   "Yes"
+  ]
+ },
+ {
+  "old_index": 50975,
+  "id": "a8d339c6abb0cd89aa9d573f8ab15f6065f6bcaf6dcb0495721a24c3cde13400",
+  "reasons": [
+   "selfcheck"
+  ],
+  "answers": [
+   "-\\frac83"
+  ]
+ },
+ {
+  "old_index": 51356,
+  "id": "f9554672ca3a8709fa89b505ec27d78c419eaf931015bc41fabc335087cea5b7",
+  "reasons": [
+   "pro_panel"
+  ],
+  "answers": [
+   "0"
+  ]
+ },
+ {
+  "old_index": 51676,
+  "id": "7201670699051bedcc71bd04e18f463daf18058a95bd04a5e9aca9911c214030",
+  "reasons": [
+   "pro_panel"
+  ],
+  "answers": [
+   "\\dfrac{1}{2}"
+  ]
+ },
+ {
+  "old_index": 52073,
+  "id": "61e2e5e81b6010060dfc31f435791d48c75930e35906aa53c136acd881ede8c9",
+  "reasons": [
+   "pro_panel"
+  ],
+  "answers": [
+   "1"
+  ]
+ },
+ {
+  "old_index": 52144,
+  "id": "b44f1d88c1d5ed253f3d9c460ab6cb2dbf341d641a1e76c17e3942eb734d2d64",
+  "reasons": [
+   "selfcheck"
+  ],
+  "answers": [
+   "\\frac83"
+  ]
+ },
+ {
+  "old_index": 52316,
+  "id": "69395f3e38a22907ddaf8a66b4f43fe9a5681298a5c4b06a53b1da58c1249574",
+  "reasons": [
+   "pro_panel"
+  ],
+  "answers": [
+   "Yes"
+  ]
+ },
+ {
+  "old_index": 52442,
+  "id": "ac1e4fceff44bceec8bfb5d10ffcf085f3b60e24f220267e4920dd7ac07c422e",
+  "reasons": [
+   "pro_panel"
+  ],
+  "answers": [
+   "1"
+  ]
+ },
+ {
+  "old_index": 52512,
+  "id": "940118a4a45b13d121cdfe755ab132df7098d134c1efb2801cb1502d8547b9c4",
+  "reasons": [
+   "pro_panel"
+  ],
+  "answers": [
+   "\\dfrac{13}{96}"
+  ]
+ },
+ {
+  "old_index": 53910,
+  "id": "e4b2181702e2a36d09ad53a8ab16747af4a8930a8df0b00698f56a6f71ac36f1",
+  "reasons": [
+   "pro_panel"
+  ],
+  "answers": [
+   "\\dfrac{p-1}{2}"
+  ]
+ },
+ {
+  "old_index": 54076,
+  "id": "49f8c63ec43f7748814d35fd7c41a44d68fb3dd5794721fb14d520b1e7663406",
+  "reasons": [
+   "selfcheck"
+  ],
+  "answers": [
+   "\\frac 43"
+  ]
+ },
+ {
+  "old_index": 54442,
+  "id": "6e5e5e69fc23fd83b641e22404352e88677b5a854c40313eda6748cf814f2d71",
+  "reasons": [
+   "pro_panel"
+  ],
+  "answers": [
+   "(-1, \\infty)"
+  ]
+ },
+ {
+  "old_index": 54489,
+  "id": "1e42718fc6796ecfa0a7fcdf99608bfb0fbc97f41e67e2767cff73a4231a7db6",
+  "reasons": [
+   "pro_panel"
+  ],
+  "answers": [
+   "n \\equiv 2 \\pmod{8}"
+  ]
+ },
+ {
+  "old_index": 54754,
+  "id": "841290a97fc4ae9990faf5b0841a773ffb2cbaf243e5b66c6f0e6ccec5b5139b",
+  "reasons": [
+   "pro_panel"
+  ],
+  "answers": [
+   "\\dfrac{\\pi}{2}"
+  ]
+ },
+ {
+  "old_index": 54808,
+  "id": "938c6712f9d62b9afcdedc1142f2b44f289efa6750afd5b7589037c4a45ab9df",
+  "reasons": [
+   "selfcheck"
+  ],
+  "answers": [
+   "\\frac15"
+  ]
+ },
+ {
+  "old_index": 55093,
+  "id": "d993845590f6aad634fb12bd4b34b443e479d38987a59fe3e49e226420205b4c",
+  "reasons": [
+   "pro_panel"
+  ],
+  "answers": [
+   "\\dbinom{m}{j}"
+  ]
+ },
+ {
+  "old_index": 55282,
+  "id": "2d2c9d9c252fe4cc21fc3f72db0a2e6e2dde5543cd7872a26935bc5cf735d67e",
+  "reasons": [
+   "pro_panel"
+  ],
+  "answers": [
+   "True"
+  ]
+ },
+ {
+  "old_index": 56065,
+  "id": "b4f8be9e752ce1a4f4df1091693fc80bdf28482979538653ed9d5d05cb456895",
+  "reasons": [
+   "pro_panel"
+  ],
+  "answers": [
+   "d < r"
+  ]
+ },
+ {
+  "old_index": 56459,
+  "id": "845becb12e3640e79fa443d9c2a28e02bcecc30aa8b1f4b73541f146a8d6ef9a",
+  "reasons": [
+   "pro_panel"
+  ],
+  "answers": [
+   "1"
+  ]
+ },
+ {
+  "old_index": 57593,
+  "id": "7cf70b9382d9aef3afc31d6b259900cdf183b5d836940fbb4d6347f86722f3d5",
+  "reasons": [
+   "pro_panel"
+  ],
+  "answers": [
+   "-2\\pi"
+  ]
+ },
+ {
+  "old_index": 57874,
+  "id": "9c20226f21340a882d11662772b54f2fc16a34c902c784c542604c1490afd587",
+  "reasons": [
+   "selfcheck"
+  ],
+  "answers": [
+   "2\\sqrt3"
+  ]
+ },
+ {
+  "old_index": 58001,
+  "id": "1d4148cf5264f247e765839878721cb7fd0e3192e40087d71a2cb52abcde6d5b",
+  "reasons": [
+   "pro_panel"
+  ],
+  "answers": [
+   "271"
+  ]
+ },
+ {
+  "old_index": 58140,
+  "id": "2fd28e873eb9380353b4f040d4ddaddf3c503dbc52f378180eca50b75d531641",
+  "reasons": [
+   "pro_panel"
+  ],
+  "answers": [
+   "Yes"
+  ]
+ },
+ {
+  "old_index": 58502,
+  "id": "05d9ed277cf934d955935cd419bdd9375cadb8b2fac7e4bb81e6edcee124661e",
+  "reasons": [
+   "pro_panel"
+  ],
+  "answers": [
+   "1"
+  ]
+ },
+ {
+  "old_index": 58525,
+  "id": "bd9b5a6a552b913f0047033c87f31517547a6c521ab6efba4a51a2665f260a17",
+  "reasons": [
+   "selfcheck"
+  ],
+  "answers": [
+   "- \\frac 32"
+  ]
+ },
+ {
+  "old_index": 58556,
+  "id": "7ad879cf7ddd678b2381099e4ffa2db385e6edc8ea52d64ed4b09e590e93665a",
+  "reasons": [
+   "pro_panel"
+  ],
+  "answers": [
+   "0"
+  ]
+ },
+ {
+  "old_index": 59074,
+  "id": "dbda544f9a5ec8a8bd05debe97cf8b184864fe92dc00a8f65d00a868c0a1e927",
+  "reasons": [
+   "pro_panel"
+  ],
+  "answers": [
+   "Yes"
+  ]
+ },
+ {
+  "old_index": 59378,
+  "id": "e0cee7df3172c060a1d4d12998c75a2c21eaf19302338f60fd1010cb6b1dc489",
+  "reasons": [
+   "pro_panel"
+  ],
+  "answers": [
+   "No"
+  ]
+ },
+ {
+  "old_index": 59820,
+  "id": "d7463d24b8e31c26f9ac2616e5098f49bbeec837ade9a4875b45fdf0a89a1418",
+  "reasons": [
+   "selfcheck"
+  ],
+  "answers": [
+   "(0, 3] \\cup [\\tfrac72, \\infty)"
+  ]
+ },
+ {
+  "old_index": 59960,
+  "id": "f036dccae8b08b48a82f3e78ad16b25b72a163893f5e6b7967ff7fc5a10d0244",
+  "reasons": [
+   "pro_panel"
+  ],
+  "answers": [
+   "Yes"
+  ]
+ },
+ {
+  "old_index": 60567,
+  "id": "fef3538ae6212ccb5254cbca5d4e46acdf3e4de745e413f749f2c4a7e4a1fbf4",
+  "reasons": [
+   "pro_panel"
+  ],
+  "answers": [
+   "2"
+  ]
+ },
+ {
+  "old_index": 60732,
+  "id": "65c0291e62a556ce944af845f6d47e154372f5b8587b465006e140dc5d272c0e",
+  "reasons": [
+   "pro_panel"
+  ],
+  "answers": [
+   "1"
+  ]
+ },
+ {
+  "old_index": 62186,
+  "id": "da96b5f4d6670cc124d286edeedf1fa0653647e440784110d46298f2541408da",
+  "reasons": [
+   "pro_panel"
+  ],
+  "answers": [
+   "909"
+  ]
+ },
+ {
+  "old_index": 62189,
+  "id": "88a044078f72fe94940834f479e56c49f68884d873ee55fc2cac0d7261c84b63",
+  "reasons": [
+   "pro_panel"
+  ],
+  "answers": [
+   "\\sum_{p \\in \\mathbb{P}} q^p"
+  ]
+ },
+ {
+  "old_index": 62983,
+  "id": "fae9931c560a26c0de85f896c3a70304c96cf7df96c63ac6e1c7fc662b365ab9",
+  "reasons": [
+   "pro_panel"
+  ],
+  "answers": [
+   "\\dfrac{25}{432}"
+  ]
+ },
+ {
+  "old_index": 63101,
+  "id": "16e60b3c9b743a6fb781de3a42882ff92fc79216531b78474989f04b7ce1e367",
+  "reasons": [
+   "selfcheck"
+  ],
+  "answers": [
+   "12\\sqrt 3"
+  ]
+ },
+ {
+  "old_index": 63150,
+  "id": "d257e4b015dcae673c11e566b1261d0a976a63517d6f245b105bc68a9bf60472",
+  "reasons": [
+   "selfcheck"
+  ],
+  "answers": [
+   "-\\frac34i"
+  ]
+ },
+ {
+  "old_index": 63235,
+  "id": "496a2cb15671c07c4272c78d3f8b8f8985ede2034c14ebf5824d5bdc7c21d1ff",
+  "reasons": [
+   "pro_panel"
+  ],
+  "answers": [
+   "No"
+  ]
+ },
+ {
+  "old_index": 63260,
+  "id": "05ec06010917ceeea124317ff4725e68612c437dadd03185088bb8ebf2f475db",
+  "reasons": [
+   "selfcheck"
+  ],
+  "answers": [
+   "\\frac19"
+  ]
+ },
+ {
+  "old_index": 63548,
+  "id": "6d100385b49c9804f9cb68d072e6f4326b5e47a4d6d2ec44bc45685d987b4dd9",
+  "reasons": [
+   "selfcheck"
+  ],
+  "answers": [
+   "\\frac 43"
+  ]
+ },
+ {
+  "old_index": 63635,
+  "id": "9b1919af8565710df7074605a9ceac171c3102c3631b4c657312890f5df70bc3",
+  "reasons": [
+   "selfcheck"
+  ],
+  "answers": [
+   "-\\frac13"
+  ]
+ },
+ {
+  "old_index": 63677,
+  "id": "f11cd96d2230d94ef674203117a271bed377f2a6e14a143cbf2b6b5f672a292c",
+  "reasons": [
+   "selfcheck"
+  ],
+  "answers": [
+   "-\\frac{17}7"
+  ]
+ },
+ {
+  "old_index": 64144,
+  "id": "4634c9a2b3e811618d3f819927f8c8dc0873601a61a958fe53c86cdee6c778d5",
+  "reasons": [
+   "pro_panel"
+  ],
+  "answers": [
+   "Yes"
+  ]
+ },
+ {
+  "old_index": 64284,
+  "id": "d18f8606477436f71481366693fa6fd1b7c4480632ff9dfbfb63d49d12c3d448",
+  "reasons": [
+   "ambiguous"
+  ],
+  "answers": [
+   "2",
+   "B"
+  ]
+ },
+ {
+  "old_index": 64356,
+  "id": "83b4fcc40ffd884687365d1a596cb4a4b41cd60b30f50e5fee7852a2b78228dd",
+  "reasons": [
+   "blank"
+  ],
+  "answers": [
+   ""
+  ]
+ },
+ {
+  "old_index": 64514,
+  "id": "144663651e3ee68a26b9c1626f6333ba4a5e70c0785448029445782a32cbd1f5",
+  "reasons": [
+   "pro_panel"
+  ],
+  "answers": [
+   "\\mathbb{R}^2"
+  ]
+ },
+ {
+  "old_index": 64953,
+  "id": "69c6a9054372b4e8c06206c92200338dcb46c4443ae0232611c48e570e1cd9a7",
+  "reasons": [
+   "pro_panel"
+  ],
+  "answers": [
+   "2"
+  ]
+ },
+ {
+  "old_index": 64969,
+  "id": "2f93c0ccb6c79930bce4677c577239380f92927fe119cb394622e00c44720058",
+  "reasons": [
+   "pro_panel"
+  ],
+  "answers": [
+   "(-\\infty, 2]"
+  ]
+ },
+ {
+  "old_index": 64980,
+  "id": "5dc396bae3ad233817ce53a2ada7ff52bb686233a6abe6898fc7e8199d42ef9b",
+  "reasons": [
+   "pro_panel"
+  ],
+  "answers": [
+   "100"
+  ]
+ },
+ {
+  "old_index": 65993,
+  "id": "2e105b774bbf7830fb5fe709183a4e2132219798bcd314f958f4502ae237ed17",
+  "reasons": [
+   "pro_panel"
+  ],
+  "answers": [
+   "1"
+  ]
+ },
+ {
+  "old_index": 66050,
+  "id": "3e61a90ad325f4859b530427330c9346a7fb7ccc44fa5b350b9e1b8051c65496",
+  "reasons": [
+   "selfcheck"
+  ],
+  "answers": [
+   "\\$\\dfrac23 \\approx \\$0.67"
+  ]
+ },
+ {
+  "old_index": 66136,
+  "id": "ca5bcf62d7542bb73437f92a9cf0e6b25fe51935e8ea6d8463d92ee7dd4fea5d",
+  "reasons": [
+   "selfcheck"
+  ],
+  "answers": [
+   "10\\sqrt3"
+  ]
+ },
+ {
+  "old_index": 66181,
+  "id": "fb243864b425830732a02b3b1bef6804e00a4a6b26c8ac1cf25aa745f8a5db3f",
+  "reasons": [
+   "pro_panel"
+  ],
+  "answers": [
+   "2^s"
+  ]
+ },
+ {
+  "old_index": 66248,
+  "id": "bba2b3ca1494cea515946006d88efb8bf5d2fe3f517651c796d5f49ea7f24831",
+  "reasons": [
+   "pro_panel"
+  ],
+  "answers": [
+   "No"
+  ]
+ },
+ {
+  "old_index": 66554,
+  "id": "359cb5869c29e219b433de28a48d62be552828d3114b96e9d52512f99bded241",
+  "reasons": [
+   "pro_panel"
+  ],
+  "answers": [
+   "2"
+  ]
+ },
+ {
+  "old_index": 66665,
+  "id": "e74ed18bfc7c30ff5430a6e7aaa95c26ad6d720d4c0dc84482f3ea3d1176d4f2",
+  "reasons": [
+   "pro_panel"
+  ],
+  "answers": [
+   "True"
+  ]
+ },
+ {
+  "old_index": 67152,
+  "id": "c4bf73f95557f9f418f0164c54deed68de2e3e64c96427d3fea151567098fdc9",
+  "reasons": [
+   "selfcheck"
+  ],
+  "answers": [
+   "\\frac1{512}"
+  ]
+ },
+ {
+  "old_index": 67162,
+  "id": "781a4bd26fe8d2162d3b8ca9a41fb659748752b4f4c6e2234a976c08d5ccecb1",
+  "reasons": [
+   "pro_panel"
+  ],
+  "answers": [
+   "1"
+  ]
+ },
+ {
+  "old_index": 67254,
+  "id": "5e089c00e4bbd7f066c245aa58fc6a5bbb0383686254174ebccd582cc8570994",
+  "reasons": [
+   "pro_panel"
+  ],
+  "answers": [
+   "2"
+  ]
+ },
+ {
+  "old_index": 67494,
+  "id": "6e48982e99dfb45cc4fd7759f0f7e15988853b9e6e0674d2eeb1aae688c785cd",
+  "reasons": [
+   "selfcheck"
+  ],
+  "answers": [
+   "0,\\tfrac32, 2i, -2i"
+  ]
+ },
+ {
+  "old_index": 67567,
+  "id": "4651770cacf898eed7981363aac199a088e6e1ce376c459f49d2fca0836adcb6",
+  "reasons": [
+   "pro_panel"
+  ],
+  "answers": [
+   "Yes"
+  ]
+ },
+ {
+  "old_index": 67724,
+  "id": "2f1914558cc5c6717e3ca9adf5d498e7d3eb9a1ca2c6702d46da7eccd31a6316",
+  "reasons": [
+   "pro_panel"
+  ],
+  "answers": [
+   "-42\\pi"
+  ]
+ },
+ {
+  "old_index": 68101,
+  "id": "0c6e909c698b85318f36d182a0e6a248fafa45c5325f9fbb82e6016be80c09fc",
+  "reasons": [
+   "pro_panel"
+  ],
+  "answers": [
+   "Yes"
+  ]
+ },
+ {
+  "old_index": 68674,
+  "id": "5613dfba83c7b1409e8568343ae9fd19e75d1ad73b13f3a66b9efa5ed4d1b33b",
+  "reasons": [
+   "selfcheck"
+  ],
+  "answers": [
+   "2\\sqrt5"
+  ]
+ },
+ {
+  "old_index": 68868,
+  "id": "14360f91c1c7548d5c540a129b52cf560a3f2570fd1613fab9306d4ec35a0449",
+  "reasons": [
+   "pro_panel"
+  ],
+  "answers": [
+   "\\rho^2"
+  ]
+ },
+ {
+  "old_index": 69054,
+  "id": "59fa96eb61ec74d44647f54d9a823c0b49f67bac92f70f4b521fb3fc8d7cd51d",
+  "reasons": [
+   "selfcheck"
+  ],
+  "answers": [
+   "-\\frac12"
+  ]
+ },
+ {
+  "old_index": 69233,
+  "id": "b6f7cf39aeecba5f954ec37c400f5c78298af009d0b8af868f6f33264c967573",
+  "reasons": [
+   "pro_panel"
+  ],
+  "answers": [
+   "\\tan 10^\\circ"
+  ]
+ },
+ {
+  "old_index": 69419,
+  "id": "2ef9f5c43f9545540ae85f75c1a13195c6aae4680ef58774403c061db2323dbe",
+  "reasons": [
+   "pro_panel"
+  ],
+  "answers": [
+   "Yes"
+  ]
+ },
+ {
+  "old_index": 69964,
+  "id": "66d93d43de3744c84ad00af240cfb4abe02092c0160ce053c2e87c540dca8701",
+  "reasons": [
+   "pro_panel"
+  ],
+  "answers": [
+   "4\\pi"
+  ]
+ },
+ {
+  "old_index": 70192,
+  "id": "fcd2adc2cf004b220ba439451e9064e2e4c5ee32530809547eea5c07a26784cd",
+  "reasons": [
+   "ambiguous"
+  ],
+  "answers": [
+   "\\beta > \\dfrac{1}{2}",
+   "\\beta > \\frac{1}{2}"
+  ]
+ },
+ {
+  "old_index": 70197,
+  "id": "6b26d54719f6150b18484748593b69a6daa4596324791c2097697c24d869266b",
+  "reasons": [
+   "pro_panel"
+  ],
+  "answers": [
+   "D"
+  ]
+ },
+ {
+  "old_index": 70478,
+  "id": "516d90c0c0f94a826ab7a375dc7c4a1a4a5f7df5c3a4351e82d0bbdf66bd9fa9",
+  "reasons": [
+   "pro_panel"
+  ],
+  "answers": [
+   "Yes"
+  ]
+ },
+ {
+  "old_index": 70648,
+  "id": "3ce2fff07fcf0b1bcbb6e720a0a1aba6a9aa6448f865eb41a9aa236a572d2b9e",
+  "reasons": [
+   "pro_panel"
+  ],
+  "answers": [
+   "Yes"
+  ]
+ },
+ {
+  "old_index": 70714,
+  "id": "14cc1aac4a698d27b8c056077e796056cf3a2f668614b05742e9127c10f52328",
+  "reasons": [
+   "pro_panel"
+  ],
+  "answers": [
+   "Yes"
+  ]
+ },
+ {
+  "old_index": 70919,
+  "id": "d205a718f78d0e651947dc42e08f2bba2566c7ea796e4b1741a7453b749182bf",
+  "reasons": [
+   "pro_panel"
+  ],
+  "answers": [
+   "\\dfrac{3}{8}"
+  ]
+ },
+ {
+  "old_index": 71276,
+  "id": "5163faba01f2bfd9bba2f9f9e4cf41eb42ec6e050636d5f1978b14580701da56",
+  "reasons": [
+   "selfcheck"
+  ],
+  "answers": [
+   "-\\frac{15}4"
+  ]
+ },
+ {
+  "old_index": 71402,
+  "id": "eb05f158c35ff2c9ceeea98a08e469dcccdc8e79b283289692bc7fa42d06065d",
+  "reasons": [
+   "selfcheck"
+  ],
+  "answers": [
+   "8+4\\sqrt3"
+  ]
+ },
+ {
+  "old_index": 71606,
+  "id": "3730258706b62d1bbad963d1aeecf8a66428691c1b84fefac9db2983753a2b6d",
+  "reasons": [
+   "pro_panel"
+  ],
+  "answers": [
+   "0"
+  ]
+ },
+ {
+  "old_index": 71607,
+  "id": "39f0bfe0a2e8fad90ea64398300354b7232f613018cc4ff29ef0c4cbe9f02314",
+  "reasons": [
+   "pro_panel"
+  ],
+  "answers": [
+   "\\infty"
+  ]
+ },
+ {
+  "old_index": 71715,
+  "id": "025c2f539f730e7ba003cc728d14d62cd8a6b53f6e03625163c41248114936bb",
+  "reasons": [
+   "pro_panel"
+  ],
+  "answers": [
+   "e^{\\frac{1}{e}}"
+  ]
+ },
+ {
+  "old_index": 71824,
+  "id": "aec202aa0da2e59b04e7e11af1dae48ed9b7d72b780ac6f22930bb83fe565c35",
+  "reasons": [
+   "pro_panel"
+  ],
+  "answers": [
+   "\\dfrac{19}{72}"
+  ]
+ },
+ {
+  "old_index": 72047,
+  "id": "7a7c3cf20a8f043f3518995382b34b1a2d7469a0f1b9b436bf3f0f45aa3e8495",
+  "reasons": [
+   "selfcheck"
+  ],
+  "answers": [
+   "[-\\tfrac13, 1]"
+  ]
+ },
+ {
+  "old_index": 72071,
+  "id": "80b69f404a66fac2c2f4cce5ecaf7bba72616db477a5a248d76a74f2ec961dd7",
+  "reasons": [
+   "selfcheck"
+  ],
+  "answers": [
+   "1+\\sqrt5"
+  ]
+ },
+ {
+  "old_index": 72640,
+  "id": "132eba0d7e96bef7fcd3e4f33c1dec7306898cc03b9023184af2a200843ec1f0",
+  "reasons": [
+   "pro_panel"
+  ],
+  "answers": [
+   "True"
+  ]
+ },
+ {
+  "old_index": 73060,
+  "id": "ae45dd440dd236fe89856e03da32d7890526b5e3c698c3d74f93d82ea4c4b739",
+  "reasons": [
+   "pro_panel"
+  ],
+  "answers": [
+   "Yes"
+  ]
+ },
+ {
+  "old_index": 73129,
+  "id": "6a4f2634103c2c86616e560db74535230af53ec240f5fc926cadfe4138d5386b",
+  "reasons": [
+   "pro_panel"
+  ],
+  "answers": [
+   "0"
+  ]
+ },
+ {
+  "old_index": 73289,
+  "id": "8879a6a642892884af4cc2ec32492a85a97358738c4e6d1676fb8cb7e749bc35",
+  "reasons": [
+   "pro_panel"
+  ],
+  "answers": [
+   "0"
+  ]
+ },
+ {
+  "old_index": 73401,
+  "id": "892a9181618df2aaa6bd8e48095c3a3f698a2cabbdf4aaa6873ac837d311a75b",
+  "reasons": [
+   "pro_panel"
+  ],
+  "answers": [
+   "0"
+  ]
+ },
+ {
+  "old_index": 73485,
+  "id": "0602252f09fc270957ca8022808c25f9d46ea4842ab9a4694ed6567fba538d46",
+  "reasons": [
+   "pro_panel"
+  ],
+  "answers": [
+   "True"
+  ]
+ },
+ {
+  "old_index": 73820,
+  "id": "0b75e87f19f8b8daf6579bc9009e27e95a3ffb0003a2d102caf6533bdd93e18a",
+  "reasons": [
+   "pro_panel"
+  ],
+  "answers": [
+   "-1"
+  ]
+ },
+ {
+  "old_index": 74084,
+  "id": "d55533acfd0b9909a69b554193b57e1b5ae5ac15e345effb5e4bb35dfee26d2c",
+  "reasons": [
+   "pro_panel"
+  ],
+  "answers": [
+   "Yes"
+  ]
+ },
+ {
+  "old_index": 74413,
+  "id": "7b2a948df792a0a36ce9aa1ad16bf45b52ecaaeafda80c61ec82b4493c920709",
+  "reasons": [
+   "selfcheck"
+  ],
+  "answers": [
+   "\\dfrac23"
+  ]
+ },
+ {
+  "old_index": 74582,
+  "id": "abe362d453d3d9a29d333f360ec09ce238f1cf713338ba3b28aa253d27ccb8ba",
+  "reasons": [
+   "pro_panel"
+  ],
+  "answers": [
+   "0"
+  ]
+ },
+ {
+  "old_index": 74648,
+  "id": "51eb65981e2461dd6ea6270401006eef9e22cff25be32718cc502cacc64903b7",
+  "reasons": [
+   "pro_panel"
+  ],
+  "answers": [
+   "\\dfrac{1}{3}"
+  ]
+ },
+ {
+  "old_index": 74676,
+  "id": "0cf530e1a8e686a1ba9a3c801a9c3cf7d758508f662de12f5fb8f060053e21be",
+  "reasons": [
+   "pro_panel"
+  ],
+  "answers": [
+   "True"
+  ]
+ },
+ {
+  "old_index": 74897,
+  "id": "7ccc9695505783db66e38b8026aaf7538b5b8b10eeb028c749fdf5588300b33f",
+  "reasons": [
+   "pro_panel"
+  ],
+  "answers": [
+   "No"
+  ]
+ },
+ {
+  "old_index": 74925,
+  "id": "b3b3b50ba1348a345a562922d8964c8e7fef5554a63a1faf9f0eb4916efbfdb5",
+  "reasons": [
+   "pro_panel"
+  ],
+  "answers": [
+   "3"
+  ]
+ },
+ {
+  "old_index": 75126,
+  "id": "8c505803db4f10740942c050b90a992b0e9536b415259936ecbda518f25d4225",
+  "reasons": [
+   "selfcheck"
+  ],
+  "answers": [
+   "-\\frac 32"
+  ]
+ },
+ {
+  "old_index": 75987,
+  "id": "506114ad82dfe13d10530572464f5183b1582d3b176c22e1d4c312f71ef91d9d",
+  "reasons": [
+   "pro_panel"
+  ],
+  "answers": [
+   "\\dfrac{3\\pi}{2}"
+  ]
+ },
+ {
+  "old_index": 76398,
+  "id": "1c677175dcfc3ac178733452ba7ffcd1e1d3f5dc463913081cbdf945d459983a",
+  "reasons": [
+   "pro_panel"
+  ],
+  "answers": [
+   "\\dfrac{2}{3}"
+  ]
+ },
+ {
+  "old_index": 76445,
+  "id": "7cd7e74f08c2840be7cddcd419b5bf73dbe6fee02f6a2e0042a82261d2b10c4b",
+  "reasons": [
+   "selfcheck"
+  ],
+  "answers": [
+   "\\frac{\\sqrt6}3"
+  ]
+ },
+ {
+  "old_index": 76629,
+  "id": "05a8dddae174fda52464dcf419e9a2cdfec334d89d2d4bd45045048ae91d805c",
+  "reasons": [
+   "selfcheck"
+  ],
+  "answers": [
+   "\\frac78"
+  ]
+ },
+ {
+  "old_index": 76840,
+  "id": "557551f1349efc4435901fc8a703928640086599ecc16e9032d77d89ba2606b9",
+  "reasons": [
+   "pro_panel"
+  ],
+  "answers": [
+   "a"
+  ]
+ },
+ {
+  "old_index": 77088,
+  "id": "56db130e5db6f3f48ff587448511bb357831470d69813b74c1ead5a523639f80",
+  "reasons": [
+   "selfcheck"
+  ],
+  "answers": [
+   "\\sqrt2"
+  ]
+ },
+ {
+  "old_index": 77369,
+  "id": "07e2cf6e63b5dc42abd091be5c0150a62ead215b51bddf10e31bbc3a0071bc25",
+  "reasons": [
+   "pro_panel"
+  ],
+  "answers": [
+   "\\dfrac{1}{2}"
+  ]
+ },
+ {
+  "old_index": 77536,
+  "id": "9ad15e2f1eb0adb908e70b268785db59ac052d59fbf4e65a8444332d39178016",
+  "reasons": [
+   "selfcheck"
+  ],
+  "answers": [
+   "10\\sqrt3"
+  ]
+ },
+ {
+  "old_index": 78032,
+  "id": "0cfaa9ff066459a684a721c83cd12f68073ec48e1f24e0e419d48b733953cc4a",
+  "reasons": [
+   "pro_panel"
+  ],
+  "answers": [
+   "(1, 1, 2)"
+  ]
+ },
+ {
+  "old_index": 78064,
+  "id": "731331541546b55f159b6a91926efea9b6660f90f583b97a3a0c05337453f429",
+  "reasons": [
+   "pro_panel"
+  ],
+  "answers": [
+   "no"
+  ]
+ },
+ {
+  "old_index": 78141,
+  "id": "bf490ded8ad05753ef5560d0a08de973d1d845b86051cd789494d279c9e8fe99",
+  "reasons": [
+   "pro_panel"
+  ],
+  "answers": [
+   "\\sqrt{2} - 1"
+  ]
+ },
+ {
+  "old_index": 78180,
+  "id": "74ffc64030f1f2a7e85498f4cf9839358cc6973a5cbf66b77f3b894178757227",
+  "reasons": [
+   "pro_panel"
+  ],
+  "answers": [
+   "Yes"
+  ]
+ },
+ {
+  "old_index": 78232,
+  "id": "8d1630868a4c487c60ea4cd56e04c01c04cfae03f7068a283186b7daa2b23cd0",
+  "reasons": [
+   "selfcheck"
+  ],
+  "answers": [
+   "\\frac 92"
+  ]
+ },
+ {
+  "old_index": 78269,
+  "id": "6f1967cbcd29753e3ffbabf81ca1d3d2eda508c7626c8395c505cf8bfc1a23e2",
+  "reasons": [
+   "pro_panel"
+  ],
+  "answers": [
+   "Yes"
+  ]
+ },
+ {
+  "old_index": 78326,
+  "id": "6195a7edd34a7a860b914e5c782d54b7a2b3c1373250efbfd39acc173a440af1",
+  "reasons": [
+   "pro_panel"
+  ],
+  "answers": [
+   "a^{i(1 - 6^l) + k(6^j - 1)}"
+  ]
+ },
+ {
+  "old_index": 78613,
+  "id": "76e78da441ea9f9ca2d79df04b37b1a59b01ee24f2627ec8df195f640378cb59",
+  "reasons": [
+   "pro_panel"
+  ],
+  "answers": [
+   "No"
+  ]
+ },
+ {
+  "old_index": 78929,
+  "id": "38b2f7e9f73830c62d998dcfac93d59e15ccb83d31538fdbc1d7212ea7d023e3",
+  "reasons": [
+   "pro_panel"
+  ],
+  "answers": [
+   "Yes"
+  ]
+ },
+ {
+  "old_index": 78978,
+  "id": "a2e22fc1c4ba80af0b8d4204f8bba500585f8631336e47004b5d8622b6699c46",
+  "reasons": [
+   "pro_panel"
+  ],
+  "answers": [
+   "0"
+  ]
+ },
+ {
+  "old_index": 79138,
+  "id": "ff7e3244631232a8a06c3a54dece620948872638979fb975b72627399efc090f",
+  "reasons": [
+   "selfcheck"
+  ],
+  "answers": [
+   "-\\frac{1}2"
+  ]
+ },
+ {
+  "old_index": 79311,
+  "id": "dfe3449d128ff4bea9e907b2b2efcb6bfa86584f381c7682009855351a9cda4c",
+  "reasons": [
+   "pro_panel"
+  ],
+  "answers": [
+   "4e - 2"
+  ]
+ },
+ {
+  "old_index": 79377,
+  "id": "58a3580325f780cbf29b67e65f8cf14439e8a2b563e6b8cab6ef7de84a71efa6",
+  "reasons": [
+   "ambiguous"
+  ],
+  "answers": [
+   "TRUE",
+   "True"
+  ]
+ },
+ {
+  "old_index": 79875,
+  "id": "01d47872f509d65d103b28a91085be7f37a3818f4dca4f6f317f2828330ef7ba",
+  "reasons": [
+   "pro_panel"
+  ],
+  "answers": [
+   "Yes"
+  ]
+ },
+ {
+  "old_index": 80046,
+  "id": "f8288ff378dafad7c2e4e31d95811a6b7516f5a75f74d948be0ffa55988a4fdd",
+  "reasons": [
+   "selfcheck"
+  ],
+  "answers": [
+   "\\sqrt 2+\\sqrt 5"
+  ]
+ },
+ {
+  "old_index": 80155,
+  "id": "df780347aee3da4b00cb8cb86c73430ba0706d022e322be0a2d1bf8986acf2d9",
+  "reasons": [
+   "pro_panel"
+  ],
+  "answers": [
+   "6"
+  ]
+ },
+ {
+  "old_index": 80289,
+  "id": "e6e822106e20a3443dfdf80071d180cf08026051541b0f9cd5626be39267058a",
+  "reasons": [
+   "pro_panel"
+  ],
+  "answers": [
+   "Yes"
+  ]
+ },
+ {
+  "old_index": 80458,
+  "id": "e3f6d9de677bc0d54c808ac0319400955933c0bb1b525a0b747c50cc278882e7",
+  "reasons": [
+   "selfcheck"
+  ],
+  "answers": [
+   "-\\tfrac32"
+  ]
+ },
+ {
+  "old_index": 80713,
+  "id": "af70c8279ee25d6e6434e3d74b15d7b1b0f8f650519cd51be2e92d04caa907b4",
+  "reasons": [
+   "selfcheck"
+  ],
+  "answers": [
+   "\\frac{\\sqrt3}{2}"
+  ]
+ },
+ {
+  "old_index": 80718,
+  "id": "d9b1927d561d6548d8bd6dabac97d80f8b6d14468074c18b5cb73f6a2a33c1b8",
+  "reasons": [
+   "pro_panel"
+  ],
+  "answers": [
+   "Yes"
+  ]
+ },
+ {
+  "old_index": 80821,
+  "id": "0aa68cbc56d7a972d85f5cec062f5ee5f6d8a8f73dab07ae0ac28f4de416bdb4",
+  "reasons": [
+   "pro_panel"
+  ],
+  "answers": [
+   "6"
+  ]
+ },
+ {
+  "old_index": 80994,
+  "id": "e0a25d14f93235b9822d070cdca9bc1dff3d8933239962ca5b8376c938855d12",
+  "reasons": [
+   "pro_panel"
+  ],
+  "answers": [
+   "0"
+  ]
+ },
+ {
+  "old_index": 81257,
+  "id": "279a3e50d3898fee1b4db0d0c5707871d594d6fac2d86220319e963a0d42883d",
+  "reasons": [
+   "pro_panel"
+  ],
+  "answers": [
+   "(-\\infty, -8)"
+  ]
+ },
+ {
+  "old_index": 82167,
+  "id": "ab07a4d6efdfaf766a5a5c96ce8404643d303c43afd696e5aea9f32e03e1527b",
+  "reasons": [
+   "pro_panel"
+  ],
+  "answers": [
+   "No"
+  ]
+ },
+ {
+  "old_index": 82315,
+  "id": "3e21d025d2098255112a4bfcc2a7fde368c9a1b21e1dddaf9ece682fcb885b09",
+  "reasons": [
+   "selfcheck"
+  ],
+  "answers": [
+   "\\frac18"
+  ]
+ },
+ {
+  "old_index": 83411,
+  "id": "e3345f7f5ba335f78ba3116790cd91a3f901d417ec4f4feb6f8fb5e2673c97d7",
+  "reasons": [
+   "pro_panel"
+  ],
+  "answers": [
+   "22027"
+  ]
+ },
+ {
+  "old_index": 83610,
+  "id": "3d25815c5713392d9d4169c3f1183dcce080ab3b9ba6607c30ca5f5d217c578d",
+  "reasons": [
+   "selfcheck"
+  ],
+  "answers": [
+   "\\frac 13"
+  ]
+ },
+ {
+  "old_index": 84027,
+  "id": "9270cecfc4ea792fac34f461d743c6fa03e7ac4884606aa7ccc4ab8346de9a03",
+  "reasons": [
+   "pro_panel"
+  ],
+  "answers": [
+   "1152"
+  ]
+ },
+ {
+  "old_index": 84168,
+  "id": "9a31270671cc7ea401d2d5efb72b46eec49dfb6e9f37ab130f39e01dba47c841",
+  "reasons": [
+   "selfcheck"
+  ],
+  "answers": [
+   "\\frac{50}3"
+  ]
+ },
+ {
+  "old_index": 84691,
+  "id": "ce9d2c99960f5035349106f9a6a098855bbd0e32cb2e06165e557cf49de8fb2d",
+  "reasons": [
+   "pro_panel"
+  ],
+  "answers": [
+   "3x + 4y = 0"
+  ]
+ },
+ {
+  "old_index": 85751,
+  "id": "d6f19a75c2e1a2af3000a0df6b13b2ea44acc8bda588c659966f09279c25c72a",
+  "reasons": [
+   "pro_panel"
+  ],
+  "answers": [
+   "4"
+  ]
+ },
+ {
+  "old_index": 85796,
+  "id": "8e217fdf69a290e311a30e2bc8ccd48e6a0292512be4e61d99ff1e80d239070b",
+  "reasons": [
+   "selfcheck"
+  ],
+  "answers": [
+   "\\sqrt5"
+  ]
+ },
+ {
+  "old_index": 85839,
+  "id": "730feb81bb0d98be3e745399e5e8f5f74d8932f9343ee71c82910a2e06a19d0d",
+  "reasons": [
+   "selfcheck"
+  ],
+  "answers": [
+   "\\frac 59"
+  ]
+ },
+ {
+  "old_index": 85924,
+  "id": "79cc0df422b6d5aabbdc7c6e0c5fbff5f7c5461b5af822d2f1154d8f0bffc48a",
+  "reasons": [
+   "pro_panel"
+  ],
+  "answers": [
+   "8\\pi"
+  ]
+ },
+ {
+  "old_index": 86024,
+  "id": "d1ce8062c311bdcb0a2eb0c4308d0246de224a6d2b9111c639236f1633be8e61",
+  "reasons": [
+   "pro_panel"
+  ],
+  "answers": [
+   "1511"
+  ]
+ },
+ {
+  "old_index": 86185,
+  "id": "2d62f534164f4ed1a5e5342b6681113ce3793a0b1d8de3495f6d7f4246170ade",
+  "reasons": [
+   "pro_panel"
+  ],
+  "answers": [
+   "True"
+  ]
+ },
+ {
+  "old_index": 86338,
+  "id": "5e5393ae8efe4deab072f3d5fbacf5b790cb644386a8c5f3c2ecc702d63ba77a",
+  "reasons": [
+   "selfcheck"
+  ],
+  "answers": [
+   "\\frac {40}7"
+  ]
+ },
+ {
+  "old_index": 86365,
+  "id": "e228065e2aa1fb47778fbceb656cf6b59c7eccecef95212af7982a26b6e133ee",
+  "reasons": [
+   "pro_panel"
+  ],
+  "answers": [
+   "1"
+  ]
+ },
+ {
+  "old_index": 87324,
+  "id": "6f3dbdf973a983e9db8c3492e833bedbc3b7c7841931b6bf866b0ae227dac8e7",
+  "reasons": [
+   "pro_panel"
+  ],
+  "answers": [
+   "03"
+  ]
+ },
+ {
+  "old_index": 87483,
+  "id": "46b38c7ddac298e56e8b1a72a237f9899588cfe7c76834655fa27eac855a53e9",
+  "reasons": [
+   "selfcheck"
+  ],
+  "answers": [
+   "\\frac72"
+  ]
+ },
+ {
+  "old_index": 87655,
+  "id": "f2b7e920fad15247d19bef2ec6d1a70af6a3c324529a504604c8273a7098c171",
+  "reasons": [
+   "selfcheck"
+  ],
+  "answers": [
+   "\\frac{\\sqrt7}{3}"
+  ]
+ },
+ {
+  "old_index": 87724,
+  "id": "87aeb9e846684238a9607a001f1300fa71c2b33a785f1f9f8aad41fc91566323",
+  "reasons": [
+   "pro_panel"
+  ],
+  "answers": [
+   "3"
+  ]
+ },
+ {
+  "old_index": 88393,
+  "id": "8535bc8ec92856c120c8146110c406ebbefadab6bf5d4e1c9fa8dedb4d995d19",
+  "reasons": [
+   "selfcheck"
+  ],
+  "answers": [
+   "5-2\\sqrt3"
+  ]
+ },
+ {
+  "old_index": 88697,
+  "id": "40c7c7c079be9eca1d9c02dfcef9c262930a118abd8c9739328ac51b0c831cf8",
+  "reasons": [
+   "selfcheck"
+  ],
+  "answers": [
+   "-\\frac12"
+  ]
+ },
+ {
+  "old_index": 88777,
+  "id": "b994e2ec583e285e4998a9fa5130c21246af548bdda56b183732201d4f2f9557",
+  "reasons": [
+   "selfcheck"
+  ],
+  "answers": [
+   "-\\frac12"
+  ]
+ },
+ {
+  "old_index": 89198,
+  "id": "743235a2425c95ba6223357c6a59b48e132dccc3a9ec70928dc6c3929c181558",
+  "reasons": [
+   "selfcheck"
+  ],
+  "answers": [
+   "\\frac16"
+  ]
+ },
+ {
+  "old_index": 89320,
+  "id": "d8c6633e4b40324237cc6254c619362fce50d676bcf24bd146af5c7b49b0d113",
+  "reasons": [
+   "pro_panel"
+  ],
+  "answers": [
+   "2\\pi"
+  ]
+ },
+ {
+  "old_index": 89326,
+  "id": "e31a6a778eb22b237adf4823e8442148ee9c57b045376dc5e84ad524520d38d7",
+  "reasons": [
+   "pro_panel"
+  ],
+  "answers": [
+   "\\alpha > 0"
+  ]
+ },
+ {
+  "old_index": 89469,
+  "id": "356dfbceba96880ad9700b1636f547546742db79fc352aac95e67f62bf6b5d8a",
+  "reasons": [
+   "selfcheck"
+  ],
+  "answers": [
+   "O(n^{\\log_2 6})"
+  ]
+ },
+ {
+  "old_index": 89659,
+  "id": "181148cce5d206ac2e2df74825e54e0da12a090450014882ba7ebf800a8f8b45",
+  "reasons": [
+   "pro_panel"
+  ],
+  "answers": [
+   "\\dfrac{3}{8}"
+  ]
+ },
+ {
+  "old_index": 89776,
+  "id": "d3660752258801b081ee041723f66f5f759c341fde0696f49ec9f9ec525bce49",
+  "reasons": [
+   "pro_panel"
+  ],
+  "answers": [
+   "\\phi(n)"
+  ]
+ },
+ {
+  "old_index": 89952,
+  "id": "5ba23f571764cc87b971cfb950707830ff53fc2d433299b0a4774c01a8c548d9",
+  "reasons": [
+   "pro_panel"
+  ],
+  "answers": [
+   "256"
+  ]
+ },
+ {
+  "old_index": 90280,
+  "id": "929763ef8a8b97d691967461ea96061b13916d300a877751a9ab54dcfe54d000",
+  "reasons": [
+   "pro_panel"
+  ],
+  "answers": [
+   "p + 1"
+  ]
+ },
+ {
+  "old_index": 90547,
+  "id": "316a7c0bcb93ee349fa7832a68a5d31f73a5e2fa0adb7acda8b246598e0ded6a",
+  "reasons": [
+   "selfcheck"
+  ],
+  "answers": [
+   "-\\frac73"
+  ]
+ },
+ {
+  "old_index": 90771,
+  "id": "9b4e9eed29921200d7e160c2189b64116f0d3b20f564ccd0db1f7edc29e44c7a",
+  "reasons": [
+   "selfcheck"
+  ],
+  "answers": [
+   "\\frac 1{72}"
+  ]
+ },
+ {
+  "old_index": 91042,
+  "id": "b43e93a1d03f493b2953876c049c9ea4f00b16f4216f555e2a3a90e0e5bb860d",
+  "reasons": [
+   "selfcheck"
+  ],
+  "answers": [
+   "\\frac43"
+  ]
+ },
+ {
+  "old_index": 91652,
+  "id": "eb4371d39c706ffa6da8fb4b106fdbf58f567dbee6bb874ed3931290fb36ebbe",
+  "reasons": [
+   "selfcheck"
+  ],
+  "answers": [
+   "(8\\sqrt3, 14, 2, 4)"
+  ]
+ },
+ {
+  "old_index": 91772,
+  "id": "6869bedd1c388d08efa4e2dcb3eace70702a652f70677200f9c4fa50c0e1325e",
+  "reasons": [
+   "pro_panel"
+  ],
+  "answers": [
+   "1"
+  ]
+ },
+ {
+  "old_index": 91832,
+  "id": "4335335f10b7c878f55e1856019c0d5df9161785e79f6f67338a5346246f60a5",
+  "reasons": [
+   "pro_panel"
+  ],
+  "answers": [
+   "D"
+  ]
+ },
+ {
+  "old_index": 91963,
+  "id": "dae3b8dc08ce3fdfc00d7af19de0fe679857df9cb21c0dc555bd8553afe51bf2",
+  "reasons": [
+   "pro_panel"
+  ],
+  "answers": [
+   "true"
+  ]
+ },
+ {
+  "old_index": 92221,
+  "id": "8dd37adc7e82e72f09158a962354a7e3d669f6170d52e23e34f4a47f470e3fe7",
+  "reasons": [
+   "selfcheck"
+  ],
+  "answers": [
+   "(-\\infty, \\tfrac37] \\cup [\\tfrac35, \\infty)"
+  ]
+ },
+ {
+  "old_index": 92583,
+  "id": "bacb20760010c520191ebb563df305f2e6507a4065fe0d403c2a701c1e4451fb",
+  "reasons": [
+   "selfcheck"
+  ],
+  "answers": [
+   "\\frac{4\\sqrt3}{3}"
+  ]
+ },
+ {
+  "old_index": 92700,
+  "id": "366e312f75ae996a0e520f3021c1b9cc2477f9a37e0cc4bff615d08c8d45a776",
+  "reasons": [
+   "selfcheck"
+  ],
+  "answers": [
+   "\\frac16"
+  ]
+ },
+ {
+  "old_index": 92790,
+  "id": "a016f74033ce2a95681a18a6ceab50003a884e8f0834f0e65e053c41a9d9f805",
+  "reasons": [
+   "selfcheck"
+  ],
+  "answers": [
+   "\\frac{360}7"
+  ]
+ },
+ {
+  "old_index": 93456,
+  "id": "8eaeec24016aed3213b20637b06a16c566776b386f72093d27a153638e893151",
+  "reasons": [
+   "pro_panel"
+  ],
+  "answers": [
+   "\\min\\{X_1, X_2, \\ldots, X_n\\}"
+  ]
+ },
+ {
+  "old_index": 93535,
+  "id": "6077bb41c12ee28ebde6062b5a663c79dcb7cda37fd29ea6c6a8614c5bd3bc0c",
+  "reasons": [
+   "pro_panel"
+  ],
+  "answers": [
+   "A(f) \\geq G(f)"
+  ]
+ },
+ {
+  "old_index": 93574,
+  "id": "c121c676f11bd99ffb7df9eb77a7123e6c78cac4b647f16a6bdc884b5efaf82d",
+  "reasons": [
+   "pro_panel"
+  ],
+  "answers": [
+   "0"
+  ]
+ },
+ {
+  "old_index": 93952,
+  "id": "aaf8733a7fd1d2b6453744b61a6a67eb468e4caf92d51a54ab61609d610628d1",
+  "reasons": [
+   "pro_panel"
+  ],
+  "answers": [
+   "20"
+  ]
+ },
+ {
+  "old_index": 94137,
+  "id": "534e573fa9d511c06efc5693675fc87188729a1e75c28dd427b84afc2d77c0af",
+  "reasons": [
+   "pro_panel"
+  ],
+  "answers": [
+   "No"
+  ]
+ },
+ {
+  "old_index": 94147,
+  "id": "52b3d7125d746b7283ff86d2ddcee30312ab08885558f36163598c56a0947624",
+  "reasons": [
+   "pro_panel"
+  ],
+  "answers": [
+   "Yes"
+  ]
+ },
+ {
+  "old_index": 94675,
+  "id": "441077f972a503a450579d90470385e55ec11111c6f33c17b77cd711444b27a7",
+  "reasons": [
+   "selfcheck"
+  ],
+  "answers": [
+   "\\frac 9{20}"
+  ]
+ },
+ {
+  "old_index": 95241,
+  "id": "14e6d27a5c67ca37cf2fcde18021a6d741606842298c8dd8e69c5b35d749770e",
+  "reasons": [
+   "pro_panel"
+  ],
+  "answers": [
+   "Yes"
+  ]
+ },
+ {
+  "old_index": 95411,
+  "id": "2bff0d3526e1698b98d991912aba37889f61b0281cd60d20a43eef3a231f528c",
+  "reasons": [
+   "pro_panel"
+  ],
+  "answers": [
+   "[0, 4)"
+  ]
+ },
+ {
+  "old_index": 95471,
+  "id": "ae2e04a931fdd0dbb85cc6f246c7082b541f13684c8edefaef349eb626efe494",
+  "reasons": [
+   "selfcheck"
+  ],
+  "answers": [
+   "\\frac16"
+  ]
+ },
+ {
+  "old_index": 95575,
+  "id": "df91583c6fda0065b7aebeeee34c0f193ef26a8abd0711eb9aa8ade65c81d0ba",
+  "reasons": [
+   "pro_panel"
+  ],
+  "answers": [
+   "\\min(R_1, R_2)"
+  ]
+ },
+ {
+  "old_index": 95593,
+  "id": "10211213861dda58d7a06d3b20fa240ef56753f759233727e97172a39a3b0429",
+  "reasons": [
+   "selfcheck"
+  ],
+  "answers": [
+   "\\frac53"
+  ]
+ },
+ {
+  "old_index": 95766,
+  "id": "5ac78955edb6b40ee2be079afab4bb481c1b6fccef30e089920d88a602830eea",
+  "reasons": [
+   "pro_panel"
+  ],
+  "answers": [
+   "Yes"
+  ]
+ },
+ {
+  "old_index": 95891,
+  "id": "2c4ed6181bdde795aa95d4363f39a09614ed2ad7ef73ce764070d7ad57cd5add",
+  "reasons": [
+   "pro_panel"
+  ],
+  "answers": [
+   "2n^2 + n"
+  ]
+ },
+ {
+  "old_index": 96081,
+  "id": "a63c3dad4856f22200be012c9728837c90e49c09d7d0d7e9bbaa7700c77c7c55",
+  "reasons": [
+   "selfcheck"
+  ],
+  "answers": [
+   "\\frac{29}4"
+  ]
+ },
+ {
+  "old_index": 96114,
+  "id": "4ca58b4be34e90b493d1403cebad4901f0a3cd817041aa2439e07b1519e5a065",
+  "reasons": [
+   "pro_panel"
+  ],
+  "answers": [
+   "0"
+  ]
+ },
+ {
+  "old_index": 96174,
+  "id": "a1aa07068f2dbeac6d6e2515a7b350aee502784983e99be1f16b5035cdd4766c",
+  "reasons": [
+   "pro_panel"
+  ],
+  "answers": [
+   "Yes"
+  ]
+ },
+ {
+  "old_index": 96207,
+  "id": "8a8d5a37bb3c281050e3a1b16d856b93946e7f0a3047aca45f96e4a4aac73e7c",
+  "reasons": [
+   "pro_panel"
+  ],
+  "answers": [
+   "9361"
+  ]
+ },
+ {
+  "old_index": 96259,
+  "id": "95856f73b6663958cbbb900d0837b9784dcc0d929ea7d4fb9a6d3a4e59ee7ff6",
+  "reasons": [
+   "selfcheck"
+  ],
+  "answers": [
+   "\\frac{-1+\\sqrt7}{2}"
+  ]
+ },
+ {
+  "old_index": 96268,
+  "id": "accf94f9ac409db333f3e64e3d759075bd3155d803a7d92c81d71551ecff90fb",
+  "reasons": [
+   "pro_panel"
+  ],
+  "answers": [
+   "Yes"
+  ]
+ },
+ {
+  "old_index": 96330,
+  "id": "fcb0acff2c6bbe6c9a2b33d0793edc5ad97afef00712708f9cc222922aba6d1c",
+  "reasons": [
+   "selfcheck"
+  ],
+  "answers": [
+   "\\frac{98}5"
+  ]
+ },
+ {
+  "old_index": 97485,
+  "id": "71d6097b78fff188c7e4ef6eb70c58271bdb2610b8edd0b7060c34ceca297f42",
+  "reasons": [
+   "pro_panel"
+  ],
+  "answers": [
+   "\\dfrac{1}{6}"
+  ]
+ },
+ {
+  "old_index": 97797,
+  "id": "761eddd04b4740a44f170a9d4776e6220e3b3d9ed92527a4b22f354325f9e28e",
+  "reasons": [
+   "pro_panel"
+  ],
+  "answers": [
+   "\\dfrac{\\pi}{12}"
+  ]
+ },
+ {
+  "old_index": 98014,
+  "id": "6e3c8012e1c88cb334f9bc89a0754b9438226c0395f9d48a30017345c3b25392",
+  "reasons": [
+   "selfcheck"
+  ],
+  "answers": [
+   "6\\sqrt5"
+  ]
+ },
+ {
+  "old_index": 98076,
+  "id": "7ba1884b7a8d3d05b47e3a998aa0aa4aaff9a08a3399deaffa830148c4020e51",
+  "reasons": [
+   "pro_panel"
+  ],
+  "answers": [
+   "No"
+  ]
+ },
+ {
+  "old_index": 98085,
+  "id": "2c0beab3333b8818ecf711f395b76e7770cbf3eeddc81cc56a1372fbfe59a126",
+  "reasons": [
+   "pro_panel"
+  ],
+  "answers": [
+   "Yes"
+  ]
+ },
+ {
+  "old_index": 98606,
+  "id": "0cdaf50afbc1b008b5d38cea8070cf143f849f9bd48db366a50f33d05f97b938",
+  "reasons": [
+   "selfcheck"
+  ],
+  "answers": [
+   "\\frac \\pi4 + 2 - \\sqrt2"
+  ]
+ },
+ {
+  "old_index": 99329,
+  "id": "5ba4cb8216455f49a30df56309c6b465cfd2a8ada680bdd39bcd6f9c868e9feb",
+  "reasons": [
+   "selfcheck"
+  ],
+  "answers": [
+   "\\frac{\\sqrt5-1}{2}"
+  ]
+ },
+ {
+  "old_index": 99444,
+  "id": "63f1e2837c83b85ba61abcb00a4b44e42b3743bcff401bdf6f6ae6f858874dca",
+  "reasons": [
+   "selfcheck"
+  ],
+  "answers": [
+   "(1, 4\\sqrt3)"
+  ]
+ },
+ {
+  "old_index": 99924,
+  "id": "cafd58b6807e981e6f44df62cbdc8e229d9ba084c576ecd080d47b6c580bb7b2",
+  "reasons": [
+   "pro_panel"
+  ],
+  "answers": [
+   "\\dfrac{\\pi}{16}"
+  ]
+ },
+ {
+  "old_index": 100586,
+  "id": "03014fea1e741016f41fdfb5d45cb3bd6a39311d272d071e461d04bbc22e4b7d",
+  "reasons": [
+   "pro_panel"
+  ],
+  "answers": [
+   "1"
+  ]
+ }
+]
