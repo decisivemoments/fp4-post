@@ -1,6 +1,6 @@
 # PPU DeepMath 参考答案修正与数据隔离
 
-2026-12-16 上海时间，kvcache3 CPU。新根目录为共享仓库下 outputs/grpo/ppu-deepmath-boxed-1216，供新训练读取 train-data/。未切换运行中的训练。旧数据保留在同级 ppu-32way-direct-and-grpo-2026-12-13/train-data。详见[判分自检](ppu_reward_replay_2026-12-16.md)。
+2026-12-16 上海时间，kvcache3 CPU。新根目录为共享仓库下 outputs/grpo/ppu-deepmath-boxed-1216，供新训练读取 train-data/。15:05 数据检查阶段未切换训练，后续五组重启见文末。旧数据保留在同级 ppu-32way-direct-and-grpo-2026-12-13/train-data。详见[判分自检](ppu_reward_replay_2026-12-16.md)。
 
 ## 来源与变更
 
@@ -15,7 +15,7 @@
 
 旧 Pro 0.6B 校准 256 题与 PPU 开发、持出分别交叉 9、17，和 Pro 题单交叉 0。旧 post2 1.7B 校准与 PPU 保留集交叉 0，与 Pro 题单交叉 1（旧行 49615）。这是校准输入交叉，不代表用持出答案做了参数更新。calibration-map.json 是旧 1.7B 索引到新集的映射，删除项为 null。
 
-从新训练集按 seed 42 抽 256 个索引及题 ID，保留在 preflight/calibration.json。check.log 确认两种模型各自的默认、非思考模板均通过，最大提示长度分别 406、410。尚未生成新的 kall.pt。若新实验要求校准与评测也独立，应分别用各模型的 BF16 权重重算固定 mean 与中心化峰值。禁止将新的行号直接当作旧题单索引。
+从新训练集按 seed 42 抽 256 个索引及题 ID，保留在 preflight/calibration.json。check.log 确认两种模型各自的默认、非思考模板均通过，最大提示长度分别 406、410。15:05 尚未生成新的 kall.pt。若新实验要求校准与评测也独立，应分别用各模型的 BF16 权重重算固定 mean 与中心化峰值。禁止将新的行号直接当作旧题单索引。
 
 preflight/run_ppu_qwen06_grpo.sh 和 preflight/q17_calibrate.py 为新快照准备，分别基于 009861d 和 cc438da，替换旧行数断言并校验新文件摘要。前者仍是方案二配方变换之前的模板。将来在新根下新建每个实验的独立子目录，从原提交导出后，将模板复制到对应快照同名位置，再进行配方及位置对齐处理，重新生成输入校验清单。仅验证数据、模板语法和 tokenizer，未运行训练或变更历史快照。
 
@@ -40,4 +40,65 @@ mkdir "$box/templates"
 git archive 009861d scripts/grpo/run_ppu_qwen06_grpo.sh | tar xf - -C "$box/templates"
 git archive cc438da scripts/grpo/fixed_svd/q17_calibrate.py | tar xf - -C "$box/templates"
 tmux new-session -d -s boxed-check "cd $w && source runtime/activate-fp4-ppu.sh && cd $box && export CUDA_VISIBLE_DEVICES='' HF_HUB_OFFLINE=1 TOKENIZERS_PARALLELISM=false OMP_NUM_THREADS=1 && nice -n 15 $w/runtime/envs/fp4-ppu/bin/python -u tools/check_ppu_boxed.py $w >check.log 2>&1 && sha256sum train-data/* preflight/* tools/*.py quarantine.json old-to-new.json calibration-map.json >validated.sha256"
+```
+
+## 五组从基础权重重启
+
+2026-12-16 上海时间。kvcache3 在 15:14:31 至 15:16:57 以相同的 256 道新训练题，分别用两种 BF16 基座关闭思考生成校准数据。默认思考和关闭思考共用对应尺寸的校准，每组均覆盖 196 个投影、112 组，固定全通道 mean，中心化 amax。cal.log 记录 220475 和 254872 个有效 token。cal-0.6 和 cal-1.7 下 kall.pt 的 SHA-256 依次为 e7f9c62aa6bc606d858766fd9fefbe42da2d07c5379bb0847843cfbbb8232f1f 和 6e14b4cc17c2b723c685f3ef755a31a6af40b9788793f43913760079a35e903b。
+
+| 实例 | 模型与配方 | 旧完整断点 | 新启动时间 | 15:27:54 已更新步数 |
+|---|---|---:|---|---:|
+| post1 | 0.6B B 关闭思考 | 100 | 15:20:00 | 4 |
+| kvcache4 | 0.6B B 默认 | 120 | 15:19:55 | 4 |
+| test | 0.6B D 关闭思考 | 100 | 15:20:29 | 3 |
+| post3 | 0.6B D 默认 | 100 | 15:20:28 | 3 |
+| post2 | 1.7B D 关闭思考 | 300 | 15:22:22 | 1 |
+
+B 为 Direct QDQ，D 为 W-SVD rank 64 QDQ。八卡，每步 64 题，每题 8 条，最大生成长度 1024，0.6B 单卡 64 累积 1，1.7B 单卡 16 累积 4。均为 1e-6 线性衰减，1569 步。post2 原为恒定 1e-6，故新旧比较不能单独归因于判分。首步 Q17_VALID 的 grad norm 为 0.309901，reward 为 0.095703。五份日志均有 8 次 BOXED_REWARD_OK 和 8 次 POSITION_ALIGNED。首步验证仅证明训练已启动。kvcache3 的 5e-7 续训保持停止，Pro 训练未切换。
+
+每个角色在新根目录中独立存档。source-commit.txt、inputs.sha256 和 config.json 对应快照，smoke.log 为单卡预检，handoff.log 记录切换前完整断点，queue.log、guard.log、batch-*/command.sh、batch-*/run.log 和 batch-*/train/ 分别记录启动、轮换、参数、训练日志和断点。每 10 步保存，守护进程两次确认新档完整后回收旧十步档，保留整百和最终步。post2 另有第 3 步验证档。kvcache4 原目录的旧守护已退出。
+
+[归档与恢复](../data/deepmath-boxed-v1/README.md)采用独立数据提交 2151894。Pro 6000 在 outputs/grpo/boxed-archive-1216/rebuilt2 按 eb59de0 复建，七个文件与 PPU 的 Git 树完全一致。使用 e04ae3e 的 restore.sh 还原到同级 restored 并通过 diff -qr。PPU 保留 deepmath-boxed-v1.bundle。
+
+### 本次快照命令
+
+以下基于上文已有的 preflight 和旧实验快照，使用 8681744 的 scripts/grpo/boxed。仅在全新目录执行。校准在 kvcache3 内部 tmux 中执行，按尺寸顺序运行，先激活共享环境，令 w 和 box 与上文一致。
+
+```bash
+set -eo pipefail
+cd "$w/fp4-post"
+q=$PWD/outputs/grpo/ppu-32way-direct-and-grpo-2026-12-13/q17-nothink-fixed-post2-1215
+(cd "$box" && sha256sum -c validated.sha256)
+export OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 HF_HUB_OFFLINE=1 TOKENIZERS_PARALLELISM=false
+py=$w/runtime/envs/fp4-ppu/bin/python
+for size in 0.6 1.7; do
+  (mkdir "$box/cal-$size" && cd "$box/cal-$size"
+   cp ../preflight/q17_calibrate.py "$q/code/src/grpo/rollout_cuda_graph.py" ../source.txt .
+   sha256sum *.py > cal.sha256
+   date
+   jobs=()
+   for i in {0..7}; do
+     CUDA_VISIBLE_DEVICES=$i "$py" -u q17_calibrate.py "$PWD" "$w/Qwen3-${size}B" "$i" >rank-$i.log 2>&1 &
+     jobs+=("$!")
+   done
+   for pid in "${jobs[@]}"; do wait "$pid"; done
+   "$py" -u q17_calibrate.py "$PWD" "$w/Qwen3-${size}B" merge
+   sha256sum kall.pt > kall.sha256
+   date)
+done >"$box/cal.log" 2>&1
+i=0
+for role in post2 test post1 post3 kvcache4; do
+  dest=$box/$role
+  python3 scripts/grpo/boxed/prepare.py "$box" "$role" "$(git rev-parse 8681744)"
+  tmux new-session -d -s "smoke-$role" -c "$PWD" "bash $dest/launch.sh $w $i smoke >$dest/smoke-run.log 2>&1"
+  i=$((i+1))
+done
+```
+
+在对应目标实例核实 smoke.ok 后，原任务仍运行时使用 switch。该模式核对旧任务及其断点后停止旧进程。空闲实例使用 idle。
+
+```bash
+role=$(hostname | cut -d- -f1)
+dest=$box/$role
+tmux new-session -d -s "boxed-$role" -c "$PWD" "bash $dest/launch.sh $w 0 switch >$dest/queue.log 2>&1"
 ```

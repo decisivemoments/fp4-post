@@ -1,5 +1,7 @@
 # 论文实验状态与排程
 
+12 月 16 日 15:27:54（上海时间），[PPU boxed v1 五组重启](ppu_deepmath_boxed_2026-12-16.md#五组从基础权重重启)。kvcache3 已按新题单分别校准两种模型。0.6B 的 post1 B 关闭思考、kvcache4 B 默认各 4 步，test D 关闭思考、post3 D 默认各 3 步。post2 1.7B D 关闭思考 1 步。均从 1e-6 线性衰减至第 1569 步。ppu-deepmath-boxed-1216 各 batch-*/run.log 已记录判分和位置校验。新旧曲线分开报告，之前的恒定学习率 1.7B 与新组存在多项差异。
+
 12 月 16 日 15:05:10（上海时间），[kvcache3 新 PPU 训练数据](ppu_deepmath_boxed_2026-12-16.md)完成 CPU 校验，未启动训练。Pro 原始分片与 PPU 一致。保留 PPU 提示词，solution 采用 Pro boxed 格式。隔离 383 条后保留 100435 题，每步 64 题共 1569 完整步。ppu-deepmath-boxed-1216 下 build.log、check.log 和 validated.sha256 验证成功。新校准题单就绪，mean 和 amax 未重算。
 
 12 月 16 日 14:49:27（上海时间），[kvcache3 CPU 判分自检](ppu_reward_replay_2026-12-16.md)完成。reward-check-v2-1216/coverage.json 覆盖 100816 条非空参考，另有 2 条空字符串。固定 boxed 正例，裸 / TRL / Pro 格式在项目函数下给分 42412 / 82363 / 100694 条。TRL 格式配官方函数给分 82363 条，判断题 18328 条无评分。只测格式兼容性，无训练步骤。
