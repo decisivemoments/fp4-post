@@ -142,3 +142,17 @@ tmux new-session -d -s q06-B-1000 -c "$PWD" "bash $r/resume_bd.sh $r B >$r/queue
 ```
 
 12:31:13 核验。两组两卡均记录从 450 恢复至目标 1000、196 投影、112 组 meanall、相同校准 SHA-256 cc5465523afbe95185dd4699e9f4603ca464b8bc21ffb1a2c965d5087284ba29 和相对位置标志。第 451 步题单哈希 8af9b32b11b75a55ecc8bc18599b9544e88a445c7334231e388c4d1915e058f1，32 题，256 条，提示词共 24016 token，两组一致。B 与 D 该步奖励分别 24.61%、28.52%，截断 15.63%、35.94%，梯度范数 0.375、0.480，用时 103.79、112.23 秒。D 第 452 步已写出，110.82 秒。续训初期单步数据仅用于核对。
+
+## 续训滚动存档与数据量核验
+
+12 月 16 日 13:51:35（上海时间），[Pro 6000 B、D 续训](qwen06_fixed_full_factorial_2026-12-15.md)的两个 guard.log 均确认 490，已清理 460、470、480，保留 450 链接和后续整百档。两组 Native FP4 固定均值恒定 1e-6，目标 1000。实际训练目录 7 个 Parquet 分片共 72,115 题，按每步 32 题计一轮 2,253 个完整更新。 13:50:42 从仓库根目录启动，d 为原四组目录。两次间隔 10 秒确认双卡恢复文件大小和修改时间稳定才清理。忽略符号链接，保留最新完整断点，1000 步确认后退出。两组训练参数记录指向上文 initial/train，按 PyArrow ParquetFile.metadata.num_rows 求和，分片为 10303 加六份 10302。1000 步处理 32000 个题位，约 44.37%。
+
+```bash
+d=outputs/grpo/qwen06-fixed-full-factorial-2026-12-15
+for a in B D; do
+    r=outputs/grpo/qwen06-$a-resume450-1000-2026-12-16; t=$r/$a/batch-16-rollout-128/train;
+    cp -n "$d/checkpoint-guard.py" "$r/checkpoint-guard.py"
+    echo "132765a67be95da98dfca4adb8d671a407067a13853fb8e5abb9af0c9612a69f  $r/checkpoint-guard.py" | sha256sum -c -
+    tmux new-session -d -s q06-guard-$a-1000 -c "$PWD" "exec $(command -v python3) $r/checkpoint-guard.py $t --ranks 2 --final-step 1000 --interval 10 >>$r/guard.log 2>&1"
+done
+```
