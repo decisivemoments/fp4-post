@@ -1,12 +1,18 @@
 #!/usr/bin/env bash
-# Run the archived Pro D arm with a fresh output directory and intact step 450.
+# Run the archived Pro B or D arm with a fresh output directory and intact step 450.
 set -euo pipefail
 export TZ=Asia/Shanghai
 src=$(realpath outputs/grpo/qwen06-fixed-full-factorial-2026-12-15)
 r=$(realpath "$1")
-ck=$src/D/batch-16-rollout-128/train/checkpoint-450
-out=$r/D/batch-16-rollout-128/train
-[[ -n ${TMUX:-} && ! -e $r/code && ! -e $r/D ]]
+export ABLATION_ARM=$2
+case "$2" in
+    B) export CUDA_VISIBLE_DEVICES=1,2; mode=direct ;;
+    D) export CUDA_VISIBLE_DEVICES=6,7; mode=moving_mean_64_w_svd ;;
+    *) exit 2 ;;
+esac
+ck=$src/$2/batch-16-rollout-128/train/checkpoint-450
+out=$r/$2/batch-16-rollout-128/train
+[[ -n ${TMUX:-} && ! -e $r/code && ! -e $r/$2 ]]
 [[ $(cat "$src/commit") == ad68e2f2046d7254c90c5e58d8f96bd10a4dce68 ]]
 (cd "$src"; sha256sum -c inputs.sha256)
 cp -a "$src/code" "$r/code"
@@ -28,7 +34,7 @@ for before, after in [
     ('    def reset(self):', '''    def on_train_begin(self, args, state, control, **kwargs):
         assert state.global_step == 450 and state.max_steps == 1000
         assert args.lr_scheduler_type.value == "constant"
-        print("D_RESUMED", self.rank, state.global_step, state.max_steps, flush=True)
+        print(os.environ["ABLATION_ARM"] + "_RESUMED", self.rank, state.global_step, state.max_steps, flush=True)
 
     def reset(self):''')]:
     assert s.count(before)==1
@@ -42,9 +48,9 @@ PY
 mkdir -p "$out"
 ln -s "$ck" "$out/checkpoint-450"
 sha256sum kall.pt checkpoint-guard.py code/src/grpo/{grpo,observe,fixed_svd}.py code/scripts/grpo/run_native_{small_fast,fixed_study}.sh > resume.sha256
-export ABLATION_ARM=D CUDA_VISIBLE_DEVICES=6,7 ACTIVE_PROFILE="$r/kall.pt" ALL_PROFILE="$r/kall.pt"
+export ACTIVE_PROFILE="$r/kall.pt" ALL_PROFILE="$r/kall.pt"
 export PYTORCH_ALLOC_CONF=expandable_segments:True
 export GRPO_MAX_STEPS=1000 GRPO_SAVE_STEPS=10 GRPO_SAVE_ONLY_MODEL=false GRPO_RESUME=true GRPO_LR_SCHEDULER=constant
 cd "$r/code"
-echo "$(date -Is) D resume $ck on 6,7"
-bash scripts/grpo/run_native_small_fast.sh "$r/D" /cfs/users/zhangjunyi/fp4-post-models/Qwen3-0.6B moving_mean_64_w_svd 16:128
+echo "$(date -Is) $2 resume $ck on $CUDA_VISIBLE_DEVICES"
+bash scripts/grpo/run_native_small_fast.sh "$r/$2" /cfs/users/zhangjunyi/fp4-post-models/Qwen3-0.6B "$mode" 16:128
