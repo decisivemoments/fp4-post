@@ -17,6 +17,14 @@ def load(size,device='cpu'):
     if size=='1.7':
         ck=checkpoint(100)
         profile=ck/'kall.pt'
+    elif os.environ.get('MATCHED')=='1':
+        assert size=='0.6'
+        folder=root.parent/'plan2-test-D-off-1216'
+        ck=folder/'batch-64/train/checkpoint-100'
+        assert json.loads((ck/'trainer_state.json').read_text())['global_step']==100
+        assert (ck/'latest').read_text().strip()=='global_step100'
+        profile=folder/'kall.pt'
+        assert hashlib.sha256(profile.read_bytes()).hexdigest()=='cc5465523afbe95185dd4699e9f4603ca464b8bc21ffb1a2c965d5087284ba29'
     else:
         ck=pro/'D/batch-16-rollout-128/train/checkpoint-450'
         assert json.loads((ck/'trainer_state.json').read_text())['global_step']==450

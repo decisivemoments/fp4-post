@@ -17,11 +17,16 @@ def labels(s):
 
 def prepare(size):
     tok=AutoTokenizer.from_pretrained(Path(os.environ['WORK'])/f'Qwen3-{size}B',local_files_only=True)
-    if size=='1.7':
+    matched=os.environ.get('MATCHED')=='1' and size=='0.6'
+    if size=='1.7' or matched:
         rows=sum([json.loads((root/f'panel-{i}.json').read_text()) for i in range(8)],[])
         data=pq.read_table(root.parent/'train-data/train.parquet',columns=['solution'])
         for row in rows:
             row['gold']=data['solution'][row['idx']].as_py()
+        if matched:
+            expected=json.loads((root/'1.7.json').read_text())
+            assert [r['idx'] for r in rows]==[r['idx'] for g in expected for r in g]
+            assert [r['prompt'] for r in rows]==[r['prompt'] for g in expected for r in g]
         original=0
     else:
         rows=[]
@@ -36,7 +41,7 @@ def prepare(size):
             assert labels(sol[8:-2])[2]==sol and rec['generation']==len(rows)%8
             rows.append(dict(idx=idx,prompt=prompt,tokens=rec['token_ids'],reward=rec['reward'],gold=sol[8:-2]))
         original=2
-    assert len(rows)==(512 if size=='1.7' else 1024)
+    assert len(rows)==(512 if size=='1.7' or matched else 1024)
     texts=tok.batch_decode([r['tokens'] for r in rows],skip_special_tokens=True)
     cache={}
     for r,text in zip(rows,texts):
