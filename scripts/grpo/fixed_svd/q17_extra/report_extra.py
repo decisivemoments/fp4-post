@@ -29,7 +29,8 @@ def report(folder,step):
     with (dest/'layers.csv').open('w') as f:
         w=csv.writer(f)
         w.writerow(['mode','layer','rms100','rms','error','gain'])
-        for key in ('dense','saved','g4','L0-4','L5-11','L12-19','L20-27','L2mlp','X16','W16'):
+        from variants import modes
+        for key in modes():
             norm=rms(r[key]['norm'] for r in rows)
             prev=rms(r[key]['norm'] for r in orig.values())
             print(key,*(round(z,5) for z in (norm,s.median(r[key]['norm'] for r in rows),norm/prev,

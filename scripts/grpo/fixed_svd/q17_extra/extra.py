@@ -19,15 +19,28 @@ policy = 'saved'
 def forward(layer, x):
     n = layer.layer_name
     i = int(n.split('.')[2])
+    if ':' in policy:
+        part, area = policy.split(':')
+        if area in bands:
+            if not bands[area][0]<=i<bands[area][1]:
+                return original(layer,x)
+        elif area=='L2mlp' and '.layers.2.mlp.' not in n:
+            return original(layer,x)
+        elif area in ('down','gate') and not n.endswith(f'.{area}_proj'):
+            return original(layer,x)
+    else:
+        part=policy
     lo,hi = bands.get(policy, (0,0))
     if policy == 'dense' or lo <= i < hi or (policy == 'L2mlp' and '.layers.2.mlp.' in n):
         return dense(layer,x)
-    if policy == 'X16':
+    if part == 'X16':
         return layer.ulinear(layer.s*layer.vlinear(x,quantized_input=x)) + layer.warmup_linear(x,quantized_input=x)
-    if policy == 'W16':
+    if part in ('W16','V16','R16'):
         xq = layer._get_shared_quantized_input(x)
         xc = (x-layer.qdq_center).clamp(-layer.qdq_peak,layer.qdq_peak)
         def mul(m):
+            if (part=='R16' and m is layer.vlinear) or (part=='V16' and m is layer.warmup_linear):
+                return m(xc,quantized_input=xq)
             return Fn.apply(xc,m.weight,None,m.weight,xq)
         return layer.ulinear(layer.s*mul(layer.vlinear)) + mul(layer.warmup_linear)
     return original(layer,x)
@@ -126,7 +139,8 @@ def run(rank,step):
                 _,dz=score(logits(model,x),x,True)
             row=dict(idx=key,step=step,seed=4200+key,dz=float(dz.norm(dtype=torch.float32)))
             ref={}
-            for policy in ('dense','saved','g4',*bands,'L2mlp','X16','W16'):
+            from variants import modes
+            for policy in modes():
                 torch.manual_seed(row['seed'])
                 Fn.qdq_bf16_backward=policy!='g4'
                 target.zero_grad(set_to_none=True)
