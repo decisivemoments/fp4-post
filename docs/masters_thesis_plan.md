@@ -99,6 +99,8 @@
 
 12 月 16 日 15:27:54（上海时间），[PPU boxed v1 五组重启](ppu_deepmath_boxed_2026-12-16.md#五组从基础权重重启)。kvcache3 已按新题单分别校准两种模型。0.6B 的 post1 B 关闭思考、kvcache4 B 默认各 4 步，test D 关闭思考、post3 D 默认各 3 步。post2 1.7B D 关闭思考 1 步。均从 1e-6 线性衰减至第 1569 步。ppu-deepmath-boxed-1216 各 batch-*/run.log 已记录判分和位置校验。新旧曲线分开报告，之前的恒定学习率 1.7B 与新组存在多项差异。
 
+12 月 16 日 20:41–20:43（上海时间），[晚间交接与窗口统计](handoff_2026-12-16.md)。Pro 6000 B、D 恒定 1e-6 至 671、668 步，train-resume-to-1000.log 同题 649–668 步 D 截断 95.63%，至少 86.78% 的获奖回答被截断。PPU boxed 线性 1e-6 的 post1、kvcache4 0.6B B 至 151、150 步，test、post3 0.6B D 至 145、145 步，post2 1.7B D 至 130 步，batch-16/run.log 末 20 步梯度中位数 3.417，reward 40.71%。后续优先核对正常结束和梯度趋势，未改训练。
+
 ### 3.3 历史对照与下游结果
 
 | Pro 6000 已有配对 | 匹配步数 | Moving Mean16 末五步 reward | W-SVD＋Moving Mean64 末五步 reward |
