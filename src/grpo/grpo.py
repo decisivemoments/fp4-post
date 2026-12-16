@@ -222,7 +222,7 @@ def replace_model_with_metis(model, metis_args = None):
     return model
 
 
-def install_fixed_qdq_svd(model, path):
+def install_fixed_qdq_svd(model, path, *, cache_scale=False):
     """Use the same Qwen3-0.6B kall.pt groups as the native factorial D arm."""
     profile = torch.load(path, map_location="cpu", weights_only=True)
     seen = set()
@@ -240,6 +240,9 @@ def install_fixed_qdq_svd(model, path):
         device = layer.warmup_linear.weight.device
         layer.qdq_center = mean.to(device)
         layer.qdq_peak = peak.reshape(()).to(device)
+        layer.qdq_scalar_unit = None
+        if cache_scale:
+            layer.cache_fixed_qdq_scale()
         seen.add(key)
     if len(targets) != 196 or len(seen) != 112 or seen != set(profile):
         raise ValueError("Expected all 196 projections and exactly 112 shared calibration groups")
@@ -515,6 +518,10 @@ class GRPOScriptArguments(ScriptArguments):
         default=False,
         metadata={"help": "Compile the fused NVFP4 quantize-dequantize function with torch.compile."}
     )
+    metis_cache_fixed_qdq_scale: bool = field(
+        default=False,
+        metadata={"help": "Precompute the immutable tensor scale for eager fixed_all_w_svd_qdq."},
+    )
     metis_enable_nv_recipe: bool = field(
         default=False,
         metadata={"help": "Apply NVIDIA-style tiled RHT only to Wgrad operands in direct FP4."}
@@ -755,6 +762,8 @@ def main(script_args, training_args, model_args, dataset_args):
     fixed_mode = native_mode in ("fixed", "fixed_mean_bias16")
     native_moving_width = {"moving_mean_16": 16, "moving_mean_64_w_svd": 64}.get(native_mode, 0)
     fixed_qdq = native_mode == "fixed_all_w_svd_qdq"
+    if script_args.metis_cache_fixed_qdq_scale and not fixed_qdq:
+        raise ValueError("Cached QDQ scale requires fixed_all_w_svd_qdq")
     svd_mode = native_mode == "moving_mean_64_w_svd" or fixed_qdq
     if fixed_qdq and (script_args.metis_native_fp4 or script_args.metis_enable_nv_recipe
                       or not script_args.metis_native_calibration):
@@ -816,7 +825,8 @@ def main(script_args, training_args, model_args, dataset_args):
         )
         model = replace_model_with_metis(model, metis_args)
         if fixed_qdq:
-            install_fixed_qdq_svd(model, script_args.metis_native_calibration)
+            install_fixed_qdq_svd(model, script_args.metis_native_calibration,
+                                  cache_scale=script_args.metis_cache_fixed_qdq_scale)
         if native_mode == "dynamic_local_mean_16" or native_moving_width:
             for layer in model.modules():
                 if isinstance(layer, BitLinear):

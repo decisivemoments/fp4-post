@@ -3,7 +3,7 @@ import torch
 import warnings
 
 
-def _nvfp4_nosr_quantize_dequantize(x: torch.Tensor):
+def _nvfp4_nosr_quantize_dequantize(x: torch.Tensor, *, scalar_unit=None):
     """Fused eager graph for NVFP4 block quantization simulation."""
     original_shape = x.shape
     flat = x.reshape(-1, x.shape[-1])
@@ -18,8 +18,9 @@ def _nvfp4_nosr_quantize_dequantize(x: torch.Tensor):
     )
     scalar = blocks.abs().amax(dim=(1, 3), keepdim=True) / 6 + 1e-9
 
-    scalar_max = scalar.abs().amax()
-    scalar_unit = scalar_max / 448
+    if scalar_unit is None:
+        scalar_max = scalar.abs().amax()
+        scalar_unit = scalar_max / 448
     dequant_scalar = (scalar / scalar_unit).to(torch.float8_e4m3fn).to(scalar.dtype)
     dequant_scalar = dequant_scalar * scalar_unit
 

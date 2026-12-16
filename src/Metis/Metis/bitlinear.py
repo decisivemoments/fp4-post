@@ -1,4 +1,5 @@
 from .quant import *
+from .quant import _nvfp4_nosr_quantize_dequantize
 from .native_fp4 import (NativeFP4LinearFunction, WgradInputCache, condition_fp4_input,
                          decode_fp4_columns, fp4_linear, pack_fp4_operand, select_mean_channels,
                          sparse_channel_mean)
@@ -787,6 +788,7 @@ class BitLinear(nn.Module):
         # Keep QDQ calibration separate: native_fixed_amax dispatches to packed GEMM.
         self.register_buffer("qdq_center", None, persistent=False)
         self.register_buffer("qdq_peak", None, persistent=False)
+        self.register_buffer("qdq_scalar_unit", None, persistent=False)
         self.native_local_mean16 = False
         self.native_moving_mean_width = 0
 
@@ -812,9 +814,25 @@ class BitLinear(nn.Module):
             mean = total / count
         return select_mean_channels(mean.to(flat.dtype), width)
 
+    def cache_fixed_qdq_scale(self):
+        """Call after installing the immutable calibration, in the final compute dtype."""
+        fn = LinearLowbitFunction
+        if (self.qdq_peak is None or self.qdq_peak.dtype != self.compute_dtype
+                or fn.compute_dtype != self.compute_dtype or fn.fp32_forward_qdq
+                or fn.enable_activation_svd or fn.q_forward_input is not Cast2NVFp4e2m1BlockNOSR
+                or fn.q_forward_input.compile_quantize_dequantize
+                or fn.q_forward_input.block_shape != (1, 16)):
+            raise ValueError("Cached fixed scale requires eager 1x16 NVFP4 NOSR with fixed calibration")
+        # The original anchor attains the clamp bound. Keep both divisions and
+        # the epsilon in the same dtype and order as the block quantizer.
+        self.qdq_scalar_unit = ((self.qdq_peak / 6 + 1e-9) / 448).view(1, 1, 1, 1)
+
     def _quantize_shared_activation(self, x, mean_cache, cache_key):
         if self.qdq_peak is not None:
             residual = x.detach().to(self.compute_dtype) - self.qdq_center
+            if self.qdq_scalar_unit is not None:
+                clipped = torch.minimum(torch.maximum(residual, -self.qdq_peak), self.qdq_peak)
+                return _nvfp4_nosr_quantize_dequantize(clipped, scalar_unit=self.qdq_scalar_unit) + self.qdq_center
             # The anchor fixes the global FP8 scale while each 1x16 block
             # still computes its own scale. Remove it before either GEMM.
             anchored = condition_fp4_input(residual.flatten(0, -2), self.qdq_peak)
