@@ -96,3 +96,44 @@ for size,path in [(s,Path(sys.argv[2])) for s in ("0.6","1.7")]:
 41267 从全对变为全错，两个结果均无梯度。另三道的原始局部正奖励会改变组内优势。这说明需要对照逐题奖励审查，单独比较均值不足以判断规则。
 
 14:36:37，reward-match-1216/norm-0.6-0-64.json，207101 个回答 token。八卡程序退出码 0。三档梯度范数 0.58232、0.55782、0.59601。后两档与裸格式的余弦分别 0.88749、0.81419，互比 0.92194。以上均为单批反事实诊断，不能用来预测新策略的长期稳定性。
+
+## 官方函数和项目函数的区别
+
+2026-12-16 14:43，kvcache3，TRL 0.26.2、math-verify 0.9.0。前文的 TRL 指 solution 格式，三列均走项目的 custom_accuracy_reward。另用 [TRL 官方函数](https://github.com/huggingface/trl/blob/v0.26.2/trl/rewards/accuracy_rewards.py)替换判分器，保留 TRL 格式和同题面板，各 512 条中均有 96 条判断题返回 None，其余 416 条逐项与自写函数相同。1.7B 获奖 148 条，0.6B 获奖 82 条，均有 20 个有效组。None 表示此函数没有给出评分。直接测试官方函数，把裸 2√2 的预测写成 boxed 2 会给 1，给参考加上美元符号后给 0，预测正确给 1。
+
+[2026-03-10 提交](https://github.com/decisivemoments/fp4-post/commit/cd8066022792a421a9f18fdd777c09a77f240f4b)将 accuracy_reward 注册到自写函数，注释说明非数学判断词补判、空输出保护及异常保护。注释称无法匹配时返回 None，函数的实际失败分支返回 0。匹配最后一个单词不能去除 boxed 包装。历史配置路径不足以还原每次运行的完整训练源码与数据版本。
+
+复核时在激活的训练环境使用下列代码，两个参数分别为共享工作区和 reward-match-1216 绝对路径，关闭 CUDA。
+
+```python
+from trl.rewards import accuracy_reward
+from transformers import AutoTokenizer
+from pathlib import Path
+import json,sys
+for size in ("1.7","0.6"):
+ tok=AutoTokenizer.from_pretrained(Path(sys.argv[1])/("Qwen3-"+size+"B"),local_files_only=True)
+ groups=json.loads((Path(sys.argv[2])/(size+".json")).read_text())
+ rows=sum(groups,[])
+ out=tok.batch_decode([r["tokens"] for r in rows],skip_special_tokens=True)
+ b=[r["gold"] in ("Yes","No","True","False") for r in rows]
+ gold=[r["gold"] if flag else "$"+r["gold"]+"$" for r,flag in zip(rows,b)]
+ y=accuracy_reward(completions=[[dict(role="assistant",content=t)] for t in out],solution=gold)
+ print(size,"hits none boolNone otherNone mismatches_valid mixed",sum(t or 0 for t in y),y.count(None),sum(t is None and f for f,t in zip(b,y)),sum(t is None and not f for f,t in zip(b,y)),sum(t!=r["scores"][1] for r,t in zip(rows,y) if t!=None),sum(len(set(y[i:i+8])-{None})==2 for i in range(0,len(y),8)))
+```
+
+## 训练集标准答案自检
+
+kvcache3 内部 tmux reward-full，CPU only，使用 [selfcheck.py](../scripts/grpo/fixed_svd/rescore/selfcheck.py)。首轮 4acc7a4 于 14:45:38 在非空检查退出。确认 train.parquet 共 100818 行，其中两个空字符串（零基行号 22027 和 64356）。14:46:55 以 4e636b8 在同级 reward-check-v2-1216 快照重跑，基于原 post2 源码和对应依赖，命令为 bash "$fdir/$ap/run.sh" "$w" "$fdir" selfcheck，fdir 是该目录绝对路径。输出 queue.log、per_solution.jsonl 和 coverage.json。
+
+剔除空字符串后 100816 行共 15886 个不同答案字符串。每个字符串测试一次，按出现次数还原行数。正例为把标准答案原文放入美元符号和 boxed 中。负例为相反判断词或特设大整数，用于冒烟测试，不能代表真实错误回答的分布。该自检只测判分器与标签格式的兼容性，未核实数学题本身的标注是否正确。耗时长的比较可能超时。
+
+14:49:27 退出码 0。coverage.json 按原行数计，非判断 82488、判断 18328。判分完全在服务器 CPU 由本地 Python 计算，未使用模型 API。
+
+|参考格式与判分器|正例给分|正例零分|正例无评分|负例误奖|
+|---|---:|---:|---:|---:|
+|裸，项目|42412|58404|0|0|
+|TRL，项目|82363|18453|0|0|
+|Pro，项目|100694|122|0|0|
+|TRL，官方 0.26.2|82363|125|18328|0|
+
+官方无评分均为判断题，其对应负例也无评分。queue.log 共 257 条含 Timeout 的记录，未对齐到每个正负例。负例结果不涵盖局部数字碰巧与错误解析相同的情况。此处使用 PPU 题库和 TRL 的参考格式，未重新下载或验证历史 TRL 数据集版本。

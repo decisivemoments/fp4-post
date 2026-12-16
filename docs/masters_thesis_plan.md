@@ -93,6 +93,8 @@
 
 12 月 16 日 14:36:37（上海时间），[kvcache3 参考答案回放](ppu_reward_replay_2026-12-16.md)在 post2 1.7B D 和 test 0.6B D 非思考第 100 步的同题 G8 样本中发现裸答案带来漏奖和误奖。裸 / TRL / Pro 有效组分别 13 / 20 / 24 和 21 / 20 / 24，共 64 题。证据见 reward-ppu-1216 和 reward-match-1216 的梯度汇总与判分日志。[kvcache3 5e-7 分支](ppu_q17_half_lr_2026-12-16.md)八卡 301 步已验证，按用户要求 14:23:43 停止，保留 post2 原 300 步断点。其他训练保留，未切换判分。
 
+12 月 16 日 14:49:27（上海时间），[kvcache3 CPU 判分自检](ppu_reward_replay_2026-12-16.md)完成。reward-check-v2-1216/coverage.json 覆盖 100816 条非空参考，另有 2 条空字符串。固定 boxed 正例，裸 / TRL / Pro 格式在项目函数下给分 42412 / 82363 / 100694 条。TRL 格式配官方函数给分 82363 条，判断题 18328 条无评分。只测格式兼容性，无训练步骤。
+
 ### 3.3 历史对照与下游结果
 
 | Pro 6000 已有配对 | 匹配步数 | Moving Mean16 末五步 reward | W-SVD＋Moving Mean64 末五步 reward |
