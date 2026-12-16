@@ -81,6 +81,8 @@
 
 2026-12-16 12:00（上海时间），[kvcache3 梯度 MAE 诊断](ppu_g4_mae_2026-12-16.md)完成。0.6B D 关闭思考，首批 512 条、零次更新，queue.log 退出码 0，八份 rank 记录共 336 个分支张量。相对局部 BF16 参考，复用前向 Xq、Wq 时，全行 mean G4 比直接 G4 的 dX、dW MAE 分别增加 2.167%、1.234%。保留原五组配置。
 
+12 月 16 日 12:31:13（上海时间），[Pro 6000 B、D 续训](qwen06_fixed_full_factorial_2026-12-15.md)已从各自 450 步断点恢复，目标 1000 步，每 10 步保存。GPU 1、2 的 B 固定均值 Direct 到 451，GPU 6、7 的 D 固定均值 W-SVD 到 452。两组延续 Native FP4 恒定 1e-6。train-resume-to-1000.log 及 activation_stats/steps.jsonl 验证第 451 步题单一致。原四组比较截至 450，后续只比较 B、D。[创智 post2](ppu_plan2_2026-12-16.md) 1.7B D 非思考恒定学习率维持运行，12:26:51 已至 252/1000，梯度增长需与奖励及截断联看。
+
 ### 3.3 历史对照与下游结果
 
 | Pro 6000 已有配对 | 匹配步数 | Moving Mean16 末五步 reward | W-SVD＋Moving Mean64 末五步 reward |

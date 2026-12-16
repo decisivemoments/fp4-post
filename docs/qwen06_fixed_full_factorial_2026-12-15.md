@@ -112,3 +112,33 @@ post2 的 paired.log 在 08:29:26 记录 finished 300 status=0 并启动 400。3
 |D|437|402|241|30|23|353|
 
 BF16 四组均未命中重复。QDQ D−B 以 prompt_id 和 generation 配对，每题汇总 8 条差值，按文件首次出现顺序对 128 题有放回抽样。Python random.seed(42)，依次对得分、重复、末列各做 10000 次 random.choices，差值总和排序取下标 250 和 9749，除以 1024。差及 95% 区间为 −0.78［−3.61，2.15］、−30.66［−35.16，−26.07］、+8.79［5.37，12.40］个百分点。仅量化题目抽样波动。第 200 步 C 与 D 的重复数为 102 和 255，第 300 步的排序不能直接推广至其他步数、原生训练和其他种子。
+
+## 12 月 16 日 D 组从 450 续训到 1000 的独立目录
+
+12:26:06（上海时间）Pro 6000 GPU 6、7，在服务器 tmux q06-D-1000 启动。原四组正式配对仍截止 450。D 额外 550 步用于看后期退化。原 381–400、431–450 两个窗口 reward 为 32.07%、30.49%，截断率为 30.80%、41.33%，梯度范数中位数为 0.584、0.550。
+
+[续训入口](../scripts/grpo/fixed_svd/factorial/resume_bd.sh)（D 使用 8053366 中的 resume_d.sh）从原 ad68e2f 实验复制 code 和 kall.pt，保留原始 inputs.sha256 和新 resume.sha256。训练部分不改，观察器更新步数、ETA、启动断言，继续每 50 步抽查同权重 log-prob。沿用全通道固定均值、中心化残差峰值、相对位置、W-SVD 64、Native FP4 前反向、恒定 1e-6、两卡每步 256 条和每 10 步完整保存。独立新目录以符号链接引用旧 checkpoint-450。校验 trainer_state、latest、模型、ZeRO 两份优化器分片、两卡 RNG、scheduler 等，原现场不写入。通用诊断提示缺单文件 optimizer.pt 和 rng_state.pth，这里用分片和分 rank 文件。未验证与不间断训练逐位一致。
+
+以下为启动记录，已有目录勿重复启动。原始启动日志位于 r/queue.log，训练日志位于 r/D/batch-16-rollout-128/train-resume-to-1000.log，断点及 activation_stats 在同级 train/ 中。
+
+```bash
+r=outputs/grpo/qwen06-D-resume450-1000-2026-12-16
+mkdir "$r"
+git show 8053366:scripts/grpo/fixed_svd/factorial/resume_d.sh > "$r/resume_d.sh"
+git rev-parse 8053366 > "$r/resume.commit"
+tmux new-session -d -s q06-D-1000 -c "$PWD" "bash $r/resume_d.sh $r >$r/queue.log 2>&1"
+```
+
+## 12 月 16 日 B 组配对续训
+
+12:29:15 Pro 6000 GPU 1、2，在 tmux q06-B-1000 从 B 自己的 checkpoint-450 恢复。B 为 Direct 加全通道固定均值，关闭 W-SVD。与 D 共用同一校准档案和相对位置处理。B 的 381–400、431–450 两个窗口 reward 为 31.17%、29.43%，截断率为 27.62%、18.48%，梯度范数中位数为 0.408、0.419。两组均以 1000 为目标，900 为中间保存点。续训脚本统一为 84d641e 的 resume_bd.sh，D 已启动的快照未改动。B 的日志及断点相对位置与 D 一致，子目录名为 B。
+
+```bash
+r=outputs/grpo/qwen06-B-resume450-1000-2026-12-16
+mkdir "$r"
+git show 84d641e:scripts/grpo/fixed_svd/factorial/resume_bd.sh > "$r/resume_bd.sh"
+git rev-parse 84d641e > "$r/resume.commit"
+tmux new-session -d -s q06-B-1000 -c "$PWD" "bash $r/resume_bd.sh $r B >$r/queue.log 2>&1"
+```
+
+12:31:13 核验。两组两卡均记录从 450 恢复至目标 1000、196 投影、112 组 meanall、相同校准 SHA-256 cc5465523afbe95185dd4699e9f4603ca464b8bc21ffb1a2c965d5087284ba29 和相对位置标志。第 451 步题单哈希 8af9b32b11b75a55ecc8bc18599b9544e88a445c7334231e388c4d1915e058f1，32 题，256 条，提示词共 24016 token，两组一致。B 与 D 该步奖励分别 24.61%、28.52%，截断 15.63%、35.94%，梯度范数 0.375、0.480，用时 103.79、112.23 秒。D 第 452 步已写出，110.82 秒。续训初期单步数据仅用于核对。
