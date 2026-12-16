@@ -1,4 +1,4 @@
-"""CPU-only frozen G8 backward; combine gradients before measuring each panel norm."""
+"""CPU or PPU frozen G8 backward; combine gradients before measuring each panel norm."""
 import hashlib
 import json
 import os
@@ -12,7 +12,7 @@ from replay import BitLinear, Fn, split_for_restore
 from score import pro, names
 
 
-def load(size):
+def load(size,device='cpu'):
     BitLinear.split=split_for_restore
     if size=='1.7':
         ck=checkpoint(100)
@@ -24,11 +24,11 @@ def load(size):
         assert hashlib.sha256(profile.read_bytes()).hexdigest()=='cc5465523afbe95185dd4699e9f4603ca464b8bc21ffb1a2c965d5087284ba29'
     args=MetisArgs(enable_forward_svd=True,forward_svd_rank=64,enable_activation_svd=False,
                    enable_backward_svd=False,cache_quantized_weight=True)
-    args.device='cpu'
+    args.device=device
     base=Path(os.environ['WORK'])/f'Qwen3-{size}B'
     m=AutoModelForCausalLM.from_pretrained(base,local_files_only=True,torch_dtype=torch.bfloat16,
                                             attn_implementation='sdpa')
-    m=replace_model_with_metis(m,args).to(device='cpu',dtype=torch.bfloat16)
+    m=replace_model_with_metis(m,args).to(device=device,dtype=torch.bfloat16)
     state=load_file(str(ck/'model.safetensors'))
     if m.config.tie_word_embeddings and 'lm_head.weight' not in state:
         state['lm_head.weight']=state['model.embed_tokens.weight']
@@ -41,7 +41,11 @@ def load(size):
 
 def worker(rank,size,groups,jobs,acc,lock,threads):
     torch.set_num_threads(threads)
-    model=load(size)
+    device='cpu'
+    if os.environ.get('PPU_REPLAY')=='1':
+        torch.cuda.set_device(rank)
+        device='cuda'
+    model=load(size,device)
     assert sum(p.numel() for p in model.parameters())==acc.shape[1]
     start=time.monotonic()
     while True:
@@ -52,8 +56,8 @@ def worker(rank,size,groups,jobs,acc,lock,threads):
         prompt=g[0]['prompt']
         assert all(r['prompt']==prompt for r in g)
         n=max(len(r['tokens']) for r in g)
-        ids=torch.tensor([prompt+r['tokens']+[151643]*(n-len(r['tokens'])) for r in g])
-        mask=torch.tensor([[1]*(len(prompt)+len(r['tokens']))+[0]*(n-len(r['tokens'])) for r in g])
+        ids=torch.tensor([prompt+r['tokens']+[151643]*(n-len(r['tokens'])) for r in g],device=device)
+        mask=torch.tensor([[1]*(len(prompt)+len(r['tokens']))+[0]*(n-len(r['tokens'])) for r in g],device=device)
         torch.manual_seed(4200+g[0]['idx'])
         logits=model(input_ids=ids,attention_mask=mask,use_cache=False,logits_to_keep=n+1).logits[:,:-1]
         # Gradient of -adv*log p at detached old logp=current logp. Zero on padding.
@@ -61,11 +65,11 @@ def worker(rank,size,groups,jobs,acc,lock,threads):
             dz=torch.empty_like(logits)
             for i,z in enumerate(logits):
                 v=z.float().log_softmax(-1).exp_()
-                v.scatter_add_(1,ids[i,-n:,None],-torch.ones((n,1)))
+                v.scatter_add_(1,ids[i,-n:,None],-torch.ones((n,1),device=device))
                 dz[i].copy_(v*mask[i,-n:,None])
             del v
         for k,cols in enumerate(modes):
-            rew=torch.tensor([float(r['scores'][cols[0]]) for r in g])
+            rew=torch.tensor([float(r['scores'][cols[0]]) for r in g],device=device)
             adv=(rew-rew.mean())/(rew.std()+1e-4)
             model.zero_grad(set_to_none=True)
             torch.manual_seed(4200+g[0]['idx'])
@@ -75,8 +79,9 @@ def worker(rank,size,groups,jobs,acc,lock,threads):
                 for p in model.parameters():
                     end=off+p.numel()
                     if p.grad is not None:
+                        grad=p.grad.reshape(-1).cpu()
                         for col in cols:
-                            acc[col,off:end].add_(p.grad.reshape(-1))
+                            acc[col,off:end].add_(grad)
                     off=end
             print(time.strftime('%FT%T'),size,rank,j,cols,round(time.monotonic()-start,1),flush=True)
         model.zero_grad(set_to_none=True)
@@ -86,7 +91,11 @@ def worker(rank,size,groups,jobs,acc,lock,threads):
 def run(size,start,count,workers,threads):
     torch.set_num_threads(1)
     groups=json.loads((root/f'{size}.json').read_text())[start:start+count]
-    assert len(groups)==count and not torch.cuda.is_available()
+    assert len(groups)==count
+    if os.environ.get('PPU_REPLAY')=='1':
+        assert workers==torch.cuda.device_count()==8
+    else:
+        assert not torch.cuda.is_available()
     den=sum(len(r['tokens']) for g in groups for r in g)
     specs=[]
     for j,g in enumerate(groups):
