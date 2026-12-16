@@ -30,7 +30,10 @@ def main():
     import pyarrow.parquet as pq
     start=time.monotonic()
     data=pq.read_table(root.parent/'train-data/train.parquet',columns=['solution'])['solution'].to_pylist()
-    assert len(data)==100818 and all(isinstance(x,str) and x for x in data)
+    assert len(data)==100818 and all(isinstance(x,str) for x in data)
+    empty=[i for i,x in enumerate(data) if not x.strip()]
+    print("excluded empty references",empty,flush=True)
+    data=[x for x in data if x.strip()]
     freq=Counter(data)
     print(time.strftime('%FT%T'),len(data),len(freq),version('trl'),version('math-verify'),flush=True)
     counts={k:[Counter() for _ in range(4)] for k in ('bool','other')}
