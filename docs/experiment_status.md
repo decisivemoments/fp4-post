@@ -6,6 +6,10 @@
 
 12 月 16 日 08:29:26，post2 完成 [Pro 四组第 300 步配对诊断](qwen06_fixed_full_factorial_2026-12-15.md#12-月-16-日-0830-补查-pro-与-post2)，开始 400 步。paired.log 和 8 份逐条结果显示，PPU QDQ 下 B 与 D 得分接近，重复为 344 与 30 条，各 1024 条。仍待后两档核验。
 
+## 12 月 16 日 10:08 上海时间
+
+post2 于 09:15:08 完成 450 步诊断，8 个正式文件各 1024 行。09:18:49 非思考 1.7B 固定全通道 W-SVD 从 checkpoint-200 恢复失败，见 batch-16/resume-checkpoint-200-1797383722.log 的 torch.load 版本检查。09:42:32 启动两小时临时负载，见 outputs/grpo/ppu-post2-hold-20261216-0942/run/run.log。10:05 独立[固定尺度数值测试](fixed_scale_2026-12-16.md)通过，未启用到训练。post3 的切换进程已在 08:37:43 暂停，见 handoff.log。09:39 实查 Direct 已过 800，仍在运行，未启动对齐组。
+
 ## 12 月 16 日 08:25 上海时间
 
 post3 Direct 793/1575，08:08 已在服务器内排队，等待 800 步完整保存后结束 Direct，启动[对齐位置的 0.6B 固定全通道 W-SVD](ppu_qwen06_fixed_all_svd_2026-12-15.md#12-月-16-日-post3-位置对齐对照)，目标 1575，保留 test 原 D（423 步）对照。post1 Hadamard 411 步。证据为各自 run.log 和新组 handoff.log。[post2 1.7B](ppu_qwen17_fixed_2026-12-15.md)在第 200 步正常暂停，08:06:34 开始 300 步配对诊断，见 queue.log 和 paired.log。手机热点转发保持停止。
