@@ -36,6 +36,13 @@ def rebuild(raw, out):
     keys=[k for i,k in enumerate(sorted(data)) if i not in dev]
     random.Random(meta['seed']).shuffle(keys)
     old=pa.Table.from_pylist([data[k] for k in keys])
+    # Match the parent Parquet round trip, including the nested list field name.
+    buffer = pa.BufferOutputStream()
+    pq.write_table(old, buffer)
+    parent = buffer.getvalue()
+    if hashlib.sha256(parent).hexdigest() != meta['parent_sha256']:
+        raise ValueError('unexpected parent hash')
+    old = pq.read_table(pa.BufferReader(parent))
     kept=[]
     quarantine=[]
     for i,k in enumerate(keys):
