@@ -95,6 +95,8 @@
 
 12 月 16 日 14:49:27（上海时间），[kvcache3 CPU 判分自检](ppu_reward_replay_2026-12-16.md)完成。reward-check-v2-1216/coverage.json 覆盖 100816 条非空参考，另有 2 条空字符串。固定 boxed 正例，裸 / TRL / Pro 格式在项目函数下给分 42412 / 82363 / 100694 条。TRL 格式配官方函数给分 82363 条，判断题 18328 条无评分。只测格式兼容性，无训练步骤。
 
+12 月 16 日 15:05:10（上海时间），[kvcache3 新 PPU 训练数据](ppu_deepmath_boxed_2026-12-16.md)完成 CPU 校验，未启动训练。Pro 原始分片与 PPU 一致。保留 PPU 提示词，solution 采用 Pro boxed 格式。隔离 383 条后保留 100435 题，每步 64 题共 1569 完整步。ppu-deepmath-boxed-1216 下 build.log、check.log 和 validated.sha256 验证成功。新校准题单就绪，mean 和 amax 未重算。
+
 ### 3.3 历史对照与下游结果
 
 | Pro 6000 已有配对 | 匹配步数 | Moving Mean16 末五步 reward | W-SVD＋Moving Mean64 末五步 reward |

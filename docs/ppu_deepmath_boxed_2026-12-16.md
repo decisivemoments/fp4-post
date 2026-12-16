@@ -1,0 +1,43 @@
+# PPU DeepMath 参考答案修正与数据隔离
+
+2026-12-16 上海时间，kvcache3 CPU。新根目录为共享仓库下 outputs/grpo/ppu-deepmath-boxed-1216，供新训练读取 train-data/。未切换运行中的训练。旧数据保留在同级 ppu-32way-direct-and-grpo-2026-12-13/train-data。详见[判分自检](ppu_reward_replay_2026-12-16.md)。
+
+## 来源与变更
+
+- Pro 6000 outputs/assets/deepmath-103K/data 与 PPU 旧根 raw-data 均有 10 个分片。按文件名排序，对各文件 SHA-256 小写十六进制逐行带换行再求 SHA-256，均为 40e44bc36b229758d664b5ec8b18b971c148a8a3113f5f0e28351d4d6d6ad0d7。
+- 在 Pro 对每个原始分片逐行比对 outputs/assets/deepmath-grpo 中的 solution，103022 行全部等于原 final_answer 经过美元符号和 boxed 包装。依次对每条 [user content, solution] 的 Python 默认 json.dumps UTF-8 字节串累积 SHA-256，Pro 成品和 PPU 按 Pro 规则重建结果均为 77ca9c4e2217aa6393fa4f8bae331a39d122b27a63ffe240518f7447522906ed。未传输分片。新数据采用该答案规则，保留 PPU 的 prompt、ID 与相对顺序。Pro 实验只用其中七个分片；本次仍使用十片来源。
+- 旧 PPU 的规范化题目集合与十片去重后去除 512 开发和 512 持出所得集合完全相同。由 100818 行隔离 383 行。包含 Pro 第 3 分片题单全部 256 道（含正式 128 道），2 条空答案，122 条 Pro 包装正例无法稳定得分的记录，以及 3 组规范化问题对应多个答案字符串的记录（含大小写、LaTeX 写法差异，不断定数学冲突）。未猜测或改写标签。quarantine.json 逐条列出旧索引、题 ID、原因和候选答案，old-to-new.json 记录保留行映射。
+- 新集共 100435 题，未与上述两侧保留集交叉。每步 64 题时 1569 个完整更新，末尾不足一批的 19 个槽位按 drop_last 处理。去除记录会改变采样序列；要精确隔离判分影响应使用冻结回答回放。
+- 旧版自检所有非空参考的特设负例均为 0，另对 2√2 答 2、12π 答 12 及判断词等做定向拒绝测试。按 15886 个唯一非空参考重跑 boxed 正例，再依旧行频数还原，仍有 122 行不通过，全部隔离。该检查不能保证数学标注本身正确，不能穷举解析器的所有误判。训练入口所用 datasets.load_dataset 按块逐行核对列、题序、提示词、答案后发布。
+- 15:02:14 发布，train-data/train.parquet 的 SHA-256 为 b335ed131d84906786b75e4cec83b00c3b436221841616845921cef50936082e。train-data/manifest.json、build.log 和 validated.sha256 留在新根，15:05:10 复核通过。
+
+## 校准与快照
+
+旧 Pro 0.6B 校准 256 题与 PPU 开发、持出分别交叉 9、17，和 Pro 题单交叉 0。旧 post2 1.7B 校准与 PPU 保留集交叉 0，与 Pro 题单交叉 1（旧行 49615）。这是校准输入交叉，不代表用持出答案做了参数更新。calibration-map.json 是旧 1.7B 索引到新集的映射，删除项为 null。
+
+从新训练集按 seed 42 抽 256 个索引及题 ID，保留在 preflight/calibration.json。check.log 确认两种模型各自的默认、非思考模板均通过，最大提示长度分别 406、410。尚未生成新的 kall.pt。若新实验要求校准与评测也独立，应分别用各模型的 BF16 权重重算固定 mean 与中心化峰值。禁止将新的行号直接当作旧题单索引。
+
+preflight/run_ppu_qwen06_grpo.sh 和 preflight/q17_calibrate.py 为新快照准备，分别基于 009861d 和 cc438da，替换旧行数断言并校验新文件摘要。前者仍是方案二配方变换之前的模板。将来在新根下新建每个实验的独立子目录，从原提交导出后，将模板复制到对应快照同名位置，再进行配方及位置对齐处理，重新生成输入校验清单。仅验证数据、模板语法和 tokenizer，未运行训练或变更历史快照。
+
+## 复现
+
+在 kvcache3 的共享仓库根目录，新建空目录，沿用[方案二](ppu_plan2_2026-12-16.md)的 tmux 路径和环境。构建脚本使用同级的原始题库、判分自检、Pro 题单与开发持出集。已完成的目录勿重复执行。
+
+```bash
+w=/inspire/wulan-hdda1/project/ultra-low-precision/public/zjy_workspace
+b=$PWD/outputs/grpo/ppu-32way-direct-and-grpo-2026-12-13
+box=$PWD/outputs/grpo/ppu-deepmath-boxed-1216
+mkdir "$box"
+git archive 44ee783 tools/prepare_ppu_boxed.py tools/prepare_qad_batch512.py | tar xf - -C "$box"
+cp "$b/reward-check-v2-1216/code/src/grpo/grpo.py" "$box/"
+git rev-parse 44ee783 > "$box/source.txt"
+(cd "$box"; sha256sum tools/*.py grpo.py > inputs.sha256)
+tmux new-session -d -s boxed-data "cd $w && source runtime/activate-fp4-ppu.sh && cd $box && sha256sum -c inputs.sha256 && export CUDA_VISIBLE_DEVICES='' HF_HUB_OFFLINE=1 HF_DATASETS_OFFLINE=1 HF_DATASETS_CACHE=$box/cache OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 && nice -n 15 $w/runtime/envs/fp4-ppu/bin/python -u tools/prepare_ppu_boxed.py >build.log 2>&1"
+# 验证 build.log 发布成功后执行
+git archive 59034a5 tools/check_ppu_boxed.py | tar xf - -C "$box"
+git rev-parse 59034a5 009861d cc438da >> "$box/source.txt"
+mkdir "$box/templates"
+git archive 009861d scripts/grpo/run_ppu_qwen06_grpo.sh | tar xf - -C "$box/templates"
+git archive cc438da scripts/grpo/fixed_svd/q17_calibrate.py | tar xf - -C "$box/templates"
+tmux new-session -d -s boxed-check "cd $w && source runtime/activate-fp4-ppu.sh && cd $box && export CUDA_VISIBLE_DEVICES='' HF_HUB_OFFLINE=1 TOKENIZERS_PARALLELISM=false OMP_NUM_THREADS=1 && nice -n 15 $w/runtime/envs/fp4-ppu/bin/python -u tools/check_ppu_boxed.py $w >check.log 2>&1 && sha256sum train-data/* preflight/* tools/*.py quarantine.json old-to-new.json calibration-map.json >validated.sha256"
+```
