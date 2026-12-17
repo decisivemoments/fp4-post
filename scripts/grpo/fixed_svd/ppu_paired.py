@@ -67,7 +67,7 @@ def load(base, root, arm, step, mode):
         if not centered:
             assert mean.count_nonzero() == 0
         calibration = None
-        if mode in ('qdq', 'native', 'rounded'):
+        if mode in ('qdq', 'native', 'rounded', 'code'):
             calibration = (mean.bfloat16().cuda(), peak.reshape(()).bfloat16().cuda())
         parent, attr = name.rsplit('.', 1)
         setattr(model.get_submodule(parent), attr, Projection(state, name, arm in 'CD', calibration))
@@ -91,11 +91,15 @@ def loop_start(tokens):
 
 
 @torch.no_grad()
-def main(root, base, arm, step, mode, batch):
+def main(root, base, arm, step, mode, batch, *, start_question=0, stop_question=128):
     start = time.monotonic()
     dest = root / 'paired' / f'{step}-{arm}-{mode}.jsonl'
+    assert 0 <= start_question < stop_question <= 128
+    assert start_question % batch == stop_question % batch == 0
+    if (start_question, stop_question) != (0, 128):
+        dest = dest.with_name(f'{dest.stem}-{start_question:03d}-{stop_question:03d}.jsonl')
     if dest.is_file():
-        assert len(dest.read_text().splitlines()) == 1024
+        assert len(dest.read_text().splitlines()) == (stop_question-start_question)*8
         return
     tok = AutoTokenizer.from_pretrained(base, padding_side='left', local_files_only=True)
     panel = json.loads((root / 'manifest.json').read_text())['panel'][:128]
@@ -107,7 +111,7 @@ def main(root, base, arm, step, mode, batch):
                            max_new_tokens=1024, do_sample=True, temperature=1., top_p=1., top_k=0, use_cache=True)
     tmp = dest.with_suffix('.partial')
     with tmp.open('w') as out:
-        for offset in range(0, 128, batch):
+        for offset in range(start_question, stop_question, batch):
             ids = [i for i in panel[offset:offset + batch] for _ in range(8)]
             inputs = tok.apply_chat_template([data['prompt'][i].as_py() for i in ids], tokenize=True,
                                              return_dict=True, return_tensors='pt', padding=True,
@@ -141,10 +145,11 @@ def main(root, base, arm, step, mode, batch):
                                           terminated=stopped, stop_id=t[-1] if stopped else None, length=len(t), loop_start=loop, prefix_reward=before,
                                           batch_questions=batch, token_ids=t)) + '\n')
             out.flush()
-            done = offset + batch
+            done = offset + batch - start_question
+            total = stop_question - start_question
             elapsed = time.monotonic() - start
-            print(time.strftime('%FT%T'), dest.name, f'{done}/128 elapsed={elapsed:.1f}s '
-                  f'eta={elapsed*(128-done)/done:.1f}s', flush=True)
+            print(time.strftime('%FT%T'), dest.name, f'{done}/{total} elapsed={elapsed:.1f}s '
+                  f'eta={elapsed*(total-done)/done:.1f}s', flush=True)
     tmp.replace(dest)
 
 
