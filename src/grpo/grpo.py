@@ -971,6 +971,15 @@ def main(script_args, training_args, model_args, dataset_args):
                 if mask is not None and mask.ndim == 2:
                     kwargs["position_ids"] = (mask.long().cumsum(-1)-1).masked_fill(mask.eq(0), 1)
         model.register_forward_pre_hook(relative_positions, with_kwargs=True)
+    dual_stop = model.config.model_type == "qwen3" and not training_args.use_vllm
+    if dual_stop:
+        from qwen_protocol import DualStopMixin, STOPS, check_tokens, configure
+        configure(training_args)
+
+        class QwenTrainer(DualStopMixin, trainer_class):
+            pass
+
+        trainer_class = QwenTrainer
     trainer = trainer_class(
         model=model,
         reward_funcs=reward_funcs,
@@ -980,6 +989,10 @@ def main(script_args, training_args, model_args, dataset_args):
         peft_config=get_peft_config(model_args),
         **repair_kwargs,
     )
+    if dual_stop:
+        check_tokens(trainer.processing_class)
+        assert tuple(trainer.generation_config.eos_token_id) == STOPS
+        print("Qwen3 non-thinking, dual EOS", STOPS, flush=True)
     if script_args.use_metis and training_args.deepspeed:
         trainer.add_callback(_DeepSpeedMetisWeightVersions())
     if script_args.analyze_rollout and script_args.collect_rollout_logits:

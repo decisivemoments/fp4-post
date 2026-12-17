@@ -9,6 +9,7 @@ import torch
 from safetensors.torch import load_file
 from transformers import AutoModelForCausalLM, AutoTokenizer, GenerationConfig
 
+from qwen_protocol import STOPS, check_tokens, first_completion
 from grpo import custom_accuracy_reward
 from Metis.Metis.native_fp4 import condition_fp4_input
 from Metis.Metis.quant import Cast2NVFp4e2m1BlockNOSR
@@ -101,7 +102,8 @@ def main(root, base, arm, step, mode, batch):
     assert len(set(panel)) == 128 and batch in (8, 16)
     data = pq.read_table(root / 'data/train-00003-of-00010.parquet', columns=['prompt', 'solution'])
     model = load(base, root, arm, step, mode)
-    cfg = GenerationConfig(pad_token_id=tok.pad_token_id, eos_token_id=tok.eos_token_id,
+    check_tokens(tok)
+    cfg = GenerationConfig(pad_token_id=tok.pad_token_id, eos_token_id=list(STOPS),
                            max_new_tokens=1024, do_sample=True, temperature=1., top_p=1., top_k=0, use_cache=True)
     tmp = dest.with_suffix('.partial')
     with tmp.open('w') as out:
@@ -109,7 +111,7 @@ def main(root, base, arm, step, mode, batch):
             ids = [i for i in panel[offset:offset + batch] for _ in range(8)]
             inputs = tok.apply_chat_template([data['prompt'][i].as_py() for i in ids], tokenize=True,
                                              return_dict=True, return_tensors='pt', padding=True,
-                                             add_generation_prompt=True).to('cuda')
+                                             enable_thinking=False, add_generation_prompt=True).to('cuda')
             prepared = model.prepare_inputs_for_generation(
                 inputs.input_ids, attention_mask=inputs.attention_mask,
                 cache_position=torch.arange(inputs.input_ids.size(1), device='cuda'))
@@ -119,7 +121,7 @@ def main(root, base, arm, step, mode, batch):
             outputs = generate_with_cuda_graph(model, model.generate, **inputs, generation_config=cfg,
                                                use_model_defaults=False)
             tokens = outputs[:, inputs.input_ids.shape[1]:].tolist()
-            rows = [t[:t.index(tok.eos_token_id) + 1] if tok.eos_token_id in t else t for t in tokens]
+            rows = [first_completion(t) for t in tokens]
             texts = tok.batch_decode(rows, skip_special_tokens=True)
             solutions = [data['solution'][i].as_py() for i in ids]
 
@@ -133,10 +135,10 @@ def main(root, base, arm, step, mode, batch):
                 loop = loop_start(t)
                 before = None if loop is None else reward([tok.decode(t[:loop], skip_special_tokens=True)],
                                                            [solutions[i]])[0]
-                stopped = t[-1] == tok.eos_token_id
+                stopped = t[-1] in STOPS
                 assert stopped or len(t) == 1024
                 out.write(json.dumps(dict(prompt_id=ids[i], generation=i % 8, reward=r, group_hits=sum(group),
-                                          terminated=stopped, length=len(t), loop_start=loop, prefix_reward=before,
+                                          terminated=stopped, stop_id=t[-1] if stopped else None, length=len(t), loop_start=loop, prefix_reward=before,
                                           batch_questions=batch, token_ids=t)) + '\n')
             out.flush()
             done = offset + batch
