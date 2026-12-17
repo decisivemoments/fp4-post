@@ -1,5 +1,6 @@
 """Replay one Native graph with different backward paths and identical token loss."""
 import csv
+import os
 import sys
 import time
 from pathlib import Path
@@ -105,11 +106,14 @@ def run(root,base):
             target = seq[:,-valid.size(1):][valid]
             loss = torch.nn.functional.cross_entropy(out.logits[valid].float(),target)
             print(time.strftime('%FT%T'),batch,'loss',loss.item(),flush=True)
-            for j,(mode,seed) in enumerate([('native',42),('native',43),('old',43),('aligned',43),
-                                            ('aligned',44),('shared_te',42)]):
+            n = int(os.environ.get("GRAD_REPEATS", "1"))
+            cases = [('native',42)]
+            cases += [(path,k) for k in range(43,43+n) for path in ('native','old','aligned')]
+            cases += [('native',42),('shared_te',42)]
+            for j,(mode,seed) in enumerate(cases):
                 sim.operand = te_operand if mode=='shared_te' else original_operand
                 torch.manual_seed(seed)
-                grads = torch.autograd.grad(loss,[p for _,p in params],retain_graph=j!=5)
+                grads = torch.autograd.grad(loss,[p for _,p in params],retain_graph=j+1<len(cases))
                 if not j:
                     ref = grads
                     if batch==0:
