@@ -388,6 +388,48 @@ class Cast2NVFp4e2m1Block(BlockQuantFunc):
         x, s = BlockQuantFunc._reshape(x, s)
         return Cast2Fp4e2m1.rquant(x, s).view(xshape)
     
+class NVFP4BackwardSR(QuantFunc):
+    """Rowwise TE-style NVFP4 SR for already oriented backward operands."""
+
+    @classmethod
+    @torch.no_grad()
+    def get_scalar(cls, x):
+        if not x.is_floating_point() or not x.numel() or x.shape[-1] % 16:
+            raise ValueError("NVFP4 SR requires nonempty floating rows of width divisible by 16")
+        peak = x.float().reshape(-1, 16).abs().amax(-1, keepdim=True)
+        amax = peak.amax()
+        # Keep tensor division and operation order, including at FP8 boundaries.
+        gain = amax.new_tensor(2688.) / amax.clamp_min(1e-30)
+        scale = (peak * (gain * (1 / 6))).to(torch.float8_e4m3fn).float()
+        return scale, gain.reciprocal(), amax
+
+    @staticmethod
+    def interval(x, state):
+        scale, inv_gain, _ = state
+        local = scale * inv_gain
+        z = x.float().reshape(-1, 16).abs() * local.clamp_min(1e-30).reciprocal()
+        z = torch.where(scale == 0, 0., z.clamp_max(6.))
+        # E2M1 spacings are 0.5 below 2, 1 below 4, then 2.
+        step = torch.where(z < 2, 0.5, torch.where(z < 4, 1., 2.))
+        lo = (z / step).floor() * step
+        threshold = ((z - lo) * (256 / step)).floor()
+        return lo, step, threshold
+
+    @classmethod
+    @torch.no_grad()
+    def quant(cls, x, state):
+        lo, step, threshold = cls.interval(x, state)
+        # One independent uniform byte per element. Do not use BF16 noise.
+        draw = torch.rand_like(lo, dtype=torch.float32) * 256
+        return (lo + step * (draw < threshold)).reshape_as(x).copysign(x).to(x.dtype)
+
+    @staticmethod
+    @torch.no_grad()
+    def rquant(codes, state):
+        scale, _, amax = state
+        return (codes.float().reshape(-1, 16) * ((scale * amax) / 2688)).reshape_as(codes).to(codes.dtype)
+
+
 class Cast2NVFp4e2m1BlockNOSR(BlockQuantFunc):
     @classmethod
     @torch.no_grad()
@@ -662,6 +704,7 @@ def cast_2_fp32(x):
 quant_func = {
     "fp4e2m1": Cast2Fp4e2m1,
     "nvfp4e2m1b": Cast2NVFp4e2m1Block,
+    "nvfp4_te_sr": NVFP4BackwardSR,
     "mxfp4e2m1b": Cast2MXFp4e2m1Block,    
     "mxfp4e2m1bnosr": Cast2MXFp4e2m1BlockNOSR,
     "nvfp4e2m1bnosr": Cast2NVFp4e2m1BlockNOSR,

@@ -75,6 +75,7 @@ class MetisArgs:
         backward_lowrank_svd: int = 64,
         cache_quantized_weight: bool = False,
         compile_qdq: bool = False,
+        te_backward_sr: bool = False,
         enable_nv_recipe: bool = False,
         native_fp4: bool = False,
         native_bf16_backward: bool = False,
@@ -94,6 +95,10 @@ class MetisArgs:
         self.q_backward_input = "nvfp4e2m1b"
         self.q_backward_weight = "nvfp4e2m1b"
         self.q_backward_outputgrad = "nvfp4e2m1b"
+        if te_backward_sr:
+            if native_fp4 or enable_backward_svd:
+                raise ValueError("TE-style simulated SR requires non-native direct backward")
+            self.q_backward_input = self.q_backward_outputgrad = "nvfp4_te_sr"
         
         self.enable_backward_svd = enable_backward_svd
         self.backward_lowrank_svd = backward_lowrank_svd
@@ -514,6 +519,10 @@ class GRPOScriptArguments(ScriptArguments):
         default="",
         metadata={"help": "Comma-separated optimizer steps at which to record the first rollout of each rank."},
     )
+    metis_te_backward_sr: bool = field(
+        default=False,
+        metadata={"help": "Use TE-style NVFP4 stochastic rounding for simulated backward operands."},
+    )
     metis_compile_qdq: bool = field(
         default=False,
         metadata={"help": "Compile the fused NVFP4 quantize-dequantize function with torch.compile."}
@@ -829,6 +838,7 @@ def main(script_args, training_args, model_args, dataset_args):
             backward_lowrank_svd=script_args.metis_backward_lowrank_svd,
             cache_quantized_weight=script_args.metis_cache_quantized_weight,
             compile_qdq=script_args.metis_compile_qdq,
+            te_backward_sr=script_args.metis_te_backward_sr,
             native_fp4=script_args.metis_native_fp4,
             native_bf16_backward=script_args.metis_native_bf16_backward,
             enable_nv_recipe=script_args.metis_enable_nv_recipe,
