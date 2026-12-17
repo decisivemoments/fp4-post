@@ -34,3 +34,14 @@ class DualStopMixin:
                 raise ValueError("Mismatched rollout logprobs")
             result[-2] = [lp[:len(row)] for lp, row in zip(result[-2], rows)]
         return tuple(result)
+
+
+def align_positions(module, args, kwargs):
+    if kwargs.get("past_key_values") is not None or kwargs.get("position_ids") is not None:
+        return
+    mask = kwargs.get("attention_mask")
+    if mask is not None and mask.ndim == 2:
+        kwargs["position_ids"] = (mask.long().cumsum(-1) - 1).masked_fill(mask.eq(0), 1)
+        if not getattr(module, "_logged_positions", False):
+            print("POSITION_ALIGNED", tuple(mask.shape), flush=True)
+            module._logged_positions = True

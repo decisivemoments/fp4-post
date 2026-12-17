@@ -1,5 +1,5 @@
 from .quant import *
-from .aligned_backward import AlignedLinear, TransposeCache
+from .aligned_backward import AlignedLinear, TransposeCache, operand
 from .quant import _nvfp4_nosr_quantize_dequantize
 from .native_fp4 import (NativeFP4LinearFunction, WgradInputCache, condition_fp4_input,
                          decode_fp4_columns, fp4_linear, pack_fp4_operand, select_mean_channels,
@@ -637,7 +637,10 @@ class LinearLowbit(torch.nn.Module):
             )
 
         weight_compute = self.weight.to(self.compute_dtype)
-        quantized_weight = self._get_quantized_weight(weight_compute)
+        if aligned is not None and getattr(self, "aligned_forward", False):
+            quantized_weight = self._aligned_weight(weight_compute, aligned[0])
+        else:
+            quantized_weight = self._get_quantized_weight(weight_compute)
         if aligned is not None:
             return AlignedLinear.apply(input.to(self.compute_dtype), weight_compute, bias_compute,
                                        quantized_input, quantized_weight, *aligned)
@@ -667,6 +670,20 @@ class LinearLowbit(torch.nn.Module):
         if version is not None:
             self._packed_fp4_weight_cache = (weakref.ref(weight), cache_key, packed_weight)
         return packed_weight
+
+    @torch.no_grad()
+    def _aligned_weight(self, weight, mean):
+        key = ("sa", id(self.weight), self.weight._version, weight.device, weight.dtype, id(mean))
+        if self.cache_quantized_weight and self._quantized_weight_cache is not None:
+            version, packed = self._quantized_weight_cache
+            if version == key:
+                return packed
+        u, scale, decoded = operand(weight, False, decode=True)
+        with torch.autocast(device_type=weight.device.type, enabled=False):
+            packed = (u, scale, decoded @ mean.float())
+        if self.cache_quantized_weight:
+            self._quantized_weight_cache = key, packed
+        return packed
 
     @torch.no_grad()
     def _get_quantized_weight(self, weight_compute):
@@ -834,6 +851,9 @@ class BitLinear(nn.Module):
     def _quantize_shared_activation(self, x, mean_cache, cache_key):
         if self.qdq_peak is not None:
             residual = x.detach().to(self.compute_dtype) - self.qdq_center
+            if getattr(self, "aligned_forward", False):
+                anchored = condition_fp4_input(residual.flatten(0, -2), self.qdq_peak)
+                return operand(anchored, False)[0][:-1].view_as(residual)
             if self.qdq_scalar_unit is not None:
                 clipped = torch.minimum(torch.maximum(residual, -self.qdq_peak), self.qdq_peak)
                 return _nvfp4_nosr_quantize_dequantize(clipped, scalar_unit=self.qdq_scalar_unit) + self.qdq_center
@@ -981,7 +1001,7 @@ class BitLinear(nn.Module):
                 return self.ulinear(self.s * low_rank) + residual
             if share_activation:
                 shared_input = self._get_shared_quantized_input(x)
-                if getattr(self, "aligned_backward", False) and torch.is_grad_enabled():
+                if getattr(self, "aligned_backward", False) and (torch.is_grad_enabled() or getattr(self.vlinear, "aligned_forward", False)):
                     # Share one stochastic X.T across V/W and sibling projections.
                     group = self.activation_group
                     cache = None if group is None else group.get("aligned_cache")

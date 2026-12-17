@@ -227,8 +227,10 @@ def replace_model_with_metis(model, metis_args = None):
     return model
 
 
-def install_fixed_qdq_svd(model, path, *, cache_scale=False, aligned_backward=False):
+def install_fixed_qdq_svd(model, path, *, cache_scale=False, aligned_backward=False, aligned_forward=False):
     """Use the same Qwen3-0.6B kall.pt groups as the native factorial D arm."""
+    if aligned_forward and (not aligned_backward or cache_scale):
+        raise ValueError("Aligned forward requires aligned backward and no legacy cached QDQ scale")
     profile = torch.load(path, map_location="cpu", weights_only=True)
     seen = set()
     targets = [(n, m) for n, m in model.named_modules() if isinstance(m, BitLinear)]
@@ -244,6 +246,7 @@ def install_fixed_qdq_svd(model, path, *, cache_scale=False, aligned_backward=Fa
             raise ValueError(f"Invalid full-channel calibration for {name}")
         device = layer.warmup_linear.weight.device
         layer.aligned_backward = aligned_backward
+        layer.aligned_forward = layer.vlinear.aligned_forward = layer.warmup_linear.aligned_forward = aligned_forward
         layer.qdq_center = mean.to(device)
         layer.qdq_peak = peak.reshape(()).to(device)
         layer.qdq_scalar_unit = None
@@ -520,6 +523,10 @@ class GRPOScriptArguments(ScriptArguments):
         default="",
         metadata={"help": "Comma-separated optimizer steps at which to record the first rollout of each rank."},
     )
+    metis_aligned_forward: bool = field(
+        default=False,
+        metadata={"help": "Use matched sa forward with aligned fixed W-SVD backward."},
+    )
     metis_aligned_backward: bool = field(
         default=False,
         metadata={"help": "Match Native operand directions, SR, GEMM and correction for fixed QDQ W-SVD."},
@@ -789,6 +796,8 @@ def main(script_args, training_args, model_args, dataset_args):
     fixed_mode = native_mode in ("fixed", "fixed_mean_bias16")
     native_moving_width = {"moving_mean_16": 16, "moving_mean_64_w_svd": 64}.get(native_mode, 0)
     fixed_qdq = native_mode == "fixed_all_w_svd_qdq"
+    if script_args.metis_aligned_forward and not script_args.metis_aligned_backward:
+        raise ValueError("Enable aligned backward with aligned forward")
     if script_args.metis_aligned_backward and not fixed_qdq:
         raise ValueError("Aligned backward requires fixed_all_w_svd_qdq")
     if script_args.metis_cache_fixed_qdq_scale and not fixed_qdq:
@@ -857,7 +866,12 @@ def main(script_args, training_args, model_args, dataset_args):
         if fixed_qdq:
             install_fixed_qdq_svd(model, script_args.metis_native_calibration,
                                   cache_scale=script_args.metis_cache_fixed_qdq_scale,
-                                  aligned_backward=script_args.metis_aligned_backward)
+                                  aligned_backward=script_args.metis_aligned_backward,
+                                  aligned_forward=script_args.metis_aligned_forward)
+            if script_args.metis_aligned_forward:
+                from qwen_protocol import align_positions
+                model.register_forward_pre_hook(align_positions, with_kwargs=True)
+                print("MATCHED_SA_ALIGNED_BACKWARD", flush=True)
         if native_mode == "dynamic_local_mean_16" or native_moving_width:
             for layer in model.modules():
                 if isinstance(layer, BitLinear):
@@ -899,13 +913,13 @@ def main(script_args, training_args, model_args, dataset_args):
         trace = SameWeightLogprobs(training_args.output_dir, rows=2, rank=training_args.process_index)
 
     def generate_with_cache(*args, **kwargs):
-        if q17 and not getattr(model, "_q17_prompt_checked", False):
+        if (q17 or script_args.metis_aligned_forward) and not getattr(model, "_q17_prompt_checked", False):
             ids = kwargs.get("input_ids", kwargs.get("inputs", args[0] if args else None))
-            assert ids is not None and ids.shape[0] == 64, "Expected 64 sequences per rank"
+            assert ids is not None and (not q17 or ids.shape[0] == 64), "Expected 64 sequences per rank"
             tails = trainer.processing_class.batch_decode(ids[:, -16:])
             assert all(t.endswith("<think>\n\n</think>\n\n") for t in tails), "Expected non-thinking prompts"
             model._q17_prompt_checked = True
-            print("Q17_PROMPT_OK", ids.shape, flush=True)
+            print("Q17_PROMPT_OK" if q17 else "NONTHINK_PROMPT_OK", ids.shape, flush=True)
         kwargs.setdefault("use_cache", script_args.generation_use_cache)
         was_gradient_checkpointing = bool(getattr(model, "is_gradient_checkpointing", False))
         previous_rollout_merge = BitLinear.rollout_merge_active

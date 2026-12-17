@@ -1,4 +1,4 @@
-"""QDQ counterpart of NativeFP4LinearFunction for fixed-mean direct backward."""
+"""Aligned QDQ counterpart of NativeFP4LinearFunction for fixed-mean direct backward."""
 import torch
 from torch.nn import functional as F
 from .quant import NVFP4BackwardSR as SR
@@ -63,7 +63,13 @@ class AlignedLinear(torch.autograd.Function):
     def forward(ctx, x, weight, bias, xq, wq, mean, peak, cache):
         ctx.save_for_backward(x, weight, mean, peak)
         ctx.cache = cache
-        out = xq @ wq.T
+        if isinstance(wq, tuple):
+            u, scale, correction = wq
+            product = xq @ u.T
+            main = (product.float() * ((peak.float() / 2688) * scale)).bfloat16()
+            out = (main.float() + correction).bfloat16()
+        else:
+            out = xq @ wq.T
         return out if bias is None else out + bias
 
     @staticmethod
