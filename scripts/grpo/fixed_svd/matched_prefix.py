@@ -23,21 +23,24 @@ def components(x):
     # Do not compress the interval before rounding. That loses bits at midpoints.
     mag = ((z>.25).float()+(z>=.75)+(z>1.25)+(z>=1.75))*.5
     mag = mag+(z>2.5)+(z>=3.5)+(z>5)*2
-    return mag.copysign(b),fp8,amax/2688,gain.reciprocal()
+    return mag.copysign(b),fp8,amax,gain.reciprocal()
 
 
 def emulate(x,order):
-    codes,s,g,inv = components(x)
+    codes,s,amax,inv = components(x)
+    g = amax/2688
     unscaled = codes*s
     bias_weight = None
     if order is not None:
-        bias_weight = {'ug':lambda:unscaled*g,'ui':lambda:unscaled*inv,
+        bias_weight = {'sa':lambda:codes*((s*amax)/2688),
+                       'sm':lambda:codes*((s*amax)*(1/2688)),
+                       'ug':lambda:unscaled*g,'ui':lambda:unscaled*inv,
                        'cg':lambda:codes*(s*g),'ci':lambda:codes*(s*inv)}[order]().view_as(x)
     return unscaled.bfloat16().view_as(x),g,bias_weight
 
 
 class Matched(panel.Projection):
-    order = 'cg'
+    order = 'sa'
 
     def __init__(self,state,name,split,calibration):
         super().__init__(state,name,split,None)
@@ -70,7 +73,7 @@ def run(root, base, arm, step, pro):
     pos = (mask.cumsum(-1)-1).masked_fill(mask==0,1)
     target = seq[:,-valid.size(1):][valid]
     modes = [('native',Native)] if pro else [('code',panel.Projection),('rounded',Aligned)]
-    modes += [(k,Matched) for k in ('ug','cg','ui','ci')]
+    modes += [(k,Matched) for k in ('sa','sm','ug','cg','ui','ci')]
     if pro:
         f = (root/f'{arm}{step}-match.csv').open('w')
         w = csv.writer(f,lineterminator='\n')
