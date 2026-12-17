@@ -66,7 +66,7 @@ def load(base, root, arm, step, mode):
         if not centered:
             assert mean.count_nonzero() == 0
         calibration = None
-        if mode == 'qdq':
+        if mode in ('qdq', 'native'):
             calibration = (mean.bfloat16().cuda(), peak.reshape(()).bfloat16().cuda())
         parent, attr = name.rsplit('.', 1)
         setattr(model.get_submodule(parent), attr, Projection(state, name, arm in 'CD', calibration))
