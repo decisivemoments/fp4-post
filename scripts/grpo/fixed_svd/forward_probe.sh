@@ -14,4 +14,4 @@ used=$(nvidia-smi -i "$gpu" --query-gpu=memory.used --format=csv,noheader,nounit
 ((used<100))
 trap 'echo "$(date -Is) exit $?"' EXIT
 echo "$(date -Is) gpu=$gpu"
-CUDA_VISIBLE_DEVICES=$gpu python -u "$r/scripts/grpo/fixed_svd/forward_probe.py" "$r" "$base" "${3:-D}" "${4:-1000}"
+CUDA_VISIBLE_DEVICES=$gpu python -u "$r/scripts/grpo/fixed_svd/${PROBE:-forward_probe}.py" "$r" "$base" "${3:-D}" "${4:-1000}"

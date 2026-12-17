@@ -8,6 +8,7 @@ from time import perf_counter
 import torch
 from trl import GRPOTrainer
 
+from qwen_protocol import first_completion, STOPS
 from rollout_repair_rules import flag_responses, replay, response_signals
 
 
@@ -37,13 +38,15 @@ class RepairGRPOTrainer(GRPOTrainer):
         texts = self.processing_class.batch_decode(completions, skip_special_tokens=True)
         rewards = self.repair_reward([[{"role": "assistant", "content": text}] for text in texts], solutions)
         return [dict(text=text, reward=reward, length=len(ids), finish_reason=(
-            "eos" if ids and ids[-1] == self.eos_token_id else
+            "eos" if ids and ids[-1] in getattr(self, "rollout_stops", (self.eos_token_id,)) else
             "length" if len(ids) == self.max_completion_length else "other"
         )) for text, reward, ids in zip(texts, rewards, completions, strict=True)]
 
     def _generate_single_turn(self, prompt_ids, images, multimodal_fields):
         initial_started = perf_counter()
         original, logprobs, fields = super()._generate_single_turn(prompt_ids, images, multimodal_fields)
+        if getattr(self, "rollout_stops", None) == STOPS:
+            original = [first_completion(row) for row in original]
         if self.repair_inputs is None:
             return original, logprobs, fields
         if images is not None or multimodal_fields or logprobs is not None or fields:
@@ -76,6 +79,8 @@ class RepairGRPOTrainer(GRPOTrainer):
             with torch.random.fork_rng(devices=[device.index]):
                 torch.cuda.manual_seed(retry_seed)
                 retry_ids, _, _ = super()._generate_single_turn(retry_prompts, None, {})
+                if getattr(self, "rollout_stops", None) == STOPS:
+                    retry_ids = [first_completion(row) for row in retry_ids]
         retry_seconds = perf_counter() - retry_started
         retry_rows = self._repair_rows(retry_ids, retry_solutions) if retry_ids else []
         final = original.copy()

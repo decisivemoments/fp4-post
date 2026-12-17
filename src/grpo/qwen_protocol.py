@@ -21,6 +21,8 @@ def configure(args):
 
 
 class DualStopMixin:
+    rollout_stops = STOPS
+
     def _generate_single_turn(self, *args, **kwargs):
         # TRL 0.26 returns prompts too. Both versions initially trim only im_end.
         result = list(super()._generate_single_turn(*args, **kwargs))
@@ -28,5 +30,7 @@ class DualStopMixin:
             raise RuntimeError("Unexpected TRL generation result")
         rows = result[-3] = [first_completion(row) for row in result[-3]]
         if result[-2] is not None:
-            result[-2] = [lp[:len(row)] for lp, row in zip(result[-2], rows, strict=True)]
+            if len(result[-2]) != len(rows):
+                raise ValueError("Mismatched rollout logprobs")
+            result[-2] = [lp[:len(row)] for lp, row in zip(result[-2], rows)]
         return tuple(result)
