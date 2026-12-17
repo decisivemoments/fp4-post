@@ -399,7 +399,7 @@ class NVFP4BackwardSR(QuantFunc):
         peak = x.float().reshape(-1, 16).abs().amax(-1, keepdim=True)
         amax = peak.amax()
         # Keep tensor division and operation order, including at FP8 boundaries.
-        gain = amax.new_tensor(2688.) / amax.clamp_min(1e-30)
+        gain = torch.full_like(amax, 2688.) / amax.clamp_min(1e-30)
         scale = (peak * (gain * (1 / 6))).to(torch.float8_e4m3fn).float()
         return scale, gain.reciprocal(), amax
 
