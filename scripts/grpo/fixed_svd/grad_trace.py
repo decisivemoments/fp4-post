@@ -1,5 +1,6 @@
 """Locate the first backward divergence on a retained native graph."""
 import csv
+import os
 import sys
 from pathlib import Path
 
@@ -48,7 +49,11 @@ class Trace:
         state = torch.cuda.get_rng_state()
         result = pack(t, stochastic=stochastic, decode=decode)
         a,s,g = result[:3]
-        self.packs.append((state, a.view(torch.uint8), s.view(torch.uint8), g))
+        # Ignore the uninitialized tail of the 128-row scale tiles.
+        k = a.shape[1]*2
+        live = s.view(torch.uint8).view(-1,k//64,32,4,4).permute(0,3,2,1,4)
+        live = live.reshape(-1,k//16)[:len(t)]
+        self.packs.append((state, a.view(torch.uint8), live, g))
         return result
 
     def operand(self, t, stochastic, decode=False):
@@ -64,7 +69,16 @@ class Trace:
     def sim_mm(self,left,right,mean=None):
         a,ga,d = left
         b,gb,_ = right
-        y = a @ b.T
+        if os.getenv("STRICT_MM") == "1":
+            backend = torch.backends.cuda.matmul
+            old = backend.allow_bf16_reduced_precision_reduction
+            try:
+                backend.allow_bf16_reduced_precision_reduction = False
+                y = a @ b.T
+            finally:
+                backend.allow_bf16_reduced_precision_reduction = old
+        else:
+            y = a @ b.T
         self.products.append(y)
         z = y.float() * (ga * gb)
         if mean is not None:
