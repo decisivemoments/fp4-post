@@ -5,14 +5,42 @@ from pathlib import Path
 import torch
 from transformers import AutoModelForCausalLM, AutoTokenizer
 from matched_prefix import emulate
-from qwen_protocol import STOPS, check_tokens, first_completion, align_positions
+from qwen_protocol import DualStopMixin, STOPS, check_tokens, first_completion, align_positions
 from boxed_guard import check_reward
 from grpo import custom_accuracy_reward, refresh_metis_weight_versions
 from Metis.Metis.native_fp4 import condition_fp4_input
 
 from grpo import MetisArgs, replace_model_with_metis, install_fixed_qdq_svd
-from Metis.Metis.bitlinear import BitLinear, LinearLowbitFunction
+from Metis.Metis.bitlinear import BitLinear
 from rollout_cuda_graph import generate_with_cuda_graph
+
+
+@torch.no_grad()
+def check_dual_generation(model):
+    # Stop different rows at different lengths, leaving one row at the token cap.
+    end, pad = STOPS
+    ids = torch.tensor([[pad,7,8],[9,10,11],[12,13,14]],device="cuda")
+    plan = [[end,15,16],[17,pad,18],[19,20,21]]
+    def force(tokens,scores):
+        scores.fill_(-torch.inf)
+        for i,tok in enumerate(plan[tokens.size(1)-3]):
+            scores[i,tok] = 0
+        return scores
+    out = model.generate(input_ids=ids,attention_mask=ids.ne(pad).long(),use_cache=True,
+                         do_sample=False,max_new_tokens=3,logits_processor=[force],
+                         eos_token_id=list(STOPS),pad_token_id=pad)
+    assert out[:,3:].tolist()==[[end,pad,pad],[15,pad,pad],[16,18,21]]
+
+    class Batch:
+        def _generate_single_turn(self,probs):
+            return ids.tolist(),out[:,3:].tolist(),probs,{}
+    class Trim(DualStopMixin,Batch):
+        pass
+    for probs in (None,[[1,2,3]]*3):
+        prompts,rows,lp,_ = Trim()._generate_single_turn(probs)
+        assert prompts == ids.tolist() and rows == [[end],[15,pad],[16,18,21]]
+        assert lp == (None if probs is None else [[1],[1,2],[1,2,3]])
+    print("PASS mixed EOS, left pad, logprob lengths, max length",flush=True)
 
 
 def main(model_path, calibration):
@@ -73,6 +101,8 @@ def main(model_path, calibration):
     mask = torch.ones_like(ids)
     mask[0,:7] = 0
     expected_pos = (mask.cumsum(-1)-1).masked_fill(mask.eq(0),1)
+    model.eval()
+    check_dual_generation(model)
     model.register_forward_pre_hook(align_positions,with_kwargs=True)
     observed = []
     def record(module,args,kwargs):

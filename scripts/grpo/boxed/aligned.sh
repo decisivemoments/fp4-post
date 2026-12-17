@@ -4,7 +4,7 @@ w=$1
 root=$(realpath "$2")
 code=$root/code
 base=$w/fp4-post/outputs/grpo/ppu-deepmath-boxed-1216
-[[ -n "$TMUX" && $(hostname) == kvcache5--* && ! -e "$root/batch-64" ]]
+[[ -n "$TMUX" && ( $(hostname) == kvcache5--* || $(hostname) == post2--* ) && ! -e "$root/batch-64" ]]
 cd "$w"
 source runtime/activate-fp4-ppu.sh
 cd "$root"
