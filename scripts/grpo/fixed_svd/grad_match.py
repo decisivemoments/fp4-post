@@ -60,6 +60,7 @@ class Layer(Native):
             cache.sim = sim.TransposeCache()
             cache.tag = self.tag
         def mul(w,p):
+            cache.tag = self.tag
             return Replay.apply(x,w,None,self.center,False,(a[:-1],packed,cache),p[0],False,self.peak,p[1])
         low = mul(self.v,self.vpack)
         main = mul(self.weight,self.rpack)
@@ -75,7 +76,7 @@ def score(ref,other):
     return dot/(aa*bb)**.5, (bb/aa)**.5, (dd/aa)**.5, aa**.5, bb**.5
 
 
-def run(root,base):
+def run(root,base,trace=None):
     global mode
     panel.Projection = Layer
     model = panel.load(base,root,'D',450,'native')
@@ -110,10 +111,16 @@ def run(root,base):
             cases = [('native',42)]
             cases += [(path,k) for k in range(43,43+n) for path in ('native','old','aligned')]
             cases += [('native',42),('shared_te',42)]
+            if trace:
+                cases = [(m,42) for m in ('native','shared_te','reset_dx','first_only')]
             for j,(mode,seed) in enumerate(cases):
                 sim.operand = te_operand if mode=='shared_te' else original_operand
+                if trace:
+                    trace.start(batch,mode)
                 torch.manual_seed(seed)
                 grads = torch.autograd.grad(loss,[p for _,p in params],retain_graph=j+1<len(cases))
+                if trace:
+                    trace.finish()
                 if not j:
                     ref = grads
                     if batch==0:
