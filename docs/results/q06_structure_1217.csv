@@ -1,0 +1,7 @@
+group,n,end_think,box,box_after_think,reward_trunc,reward_trunc_end_think,reward_trunc_box,reward_trunc_box_after_think,median_suffix_tokens_reward_trunc_box
+1000-B-native,1024,993,1009,629,57,56,57,42,42
+1000-B-qdq,1024,978,1012,865,164,156,164,134,13.5
+1000-D-native,1024,1,995,1,459,0,459,0,8
+1000-D-qdq,1024,7,985,7,455,4,455,4,8
+450-D-native,1024,807,932,715,63,35,63,14,83
+450-D-qdq,1024,804,934,721,102,63,102,44,25.0
