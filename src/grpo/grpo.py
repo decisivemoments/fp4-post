@@ -227,7 +227,7 @@ def replace_model_with_metis(model, metis_args = None):
     return model
 
 
-def install_fixed_qdq_svd(model, path, *, cache_scale=False):
+def install_fixed_qdq_svd(model, path, *, cache_scale=False, aligned_backward=False):
     """Use the same Qwen3-0.6B kall.pt groups as the native factorial D arm."""
     profile = torch.load(path, map_location="cpu", weights_only=True)
     seen = set()
@@ -243,6 +243,7 @@ def install_fixed_qdq_svd(model, path, *, cache_scale=False):
                 or peak.numel() != 1 or not peak.isfinite().all() or peak.item() <= 0):
             raise ValueError(f"Invalid full-channel calibration for {name}")
         device = layer.warmup_linear.weight.device
+        layer.aligned_backward = aligned_backward
         layer.qdq_center = mean.to(device)
         layer.qdq_peak = peak.reshape(()).to(device)
         layer.qdq_scalar_unit = None
@@ -519,6 +520,10 @@ class GRPOScriptArguments(ScriptArguments):
         default="",
         metadata={"help": "Comma-separated optimizer steps at which to record the first rollout of each rank."},
     )
+    metis_aligned_backward: bool = field(
+        default=False,
+        metadata={"help": "Match Native operand directions, SR, GEMM and correction for fixed QDQ W-SVD."},
+    )
     metis_te_backward_sr: bool = field(
         default=False,
         metadata={"help": "Use TE-style NVFP4 stochastic rounding for simulated backward operands."},
@@ -784,6 +789,8 @@ def main(script_args, training_args, model_args, dataset_args):
     fixed_mode = native_mode in ("fixed", "fixed_mean_bias16")
     native_moving_width = {"moving_mean_16": 16, "moving_mean_64_w_svd": 64}.get(native_mode, 0)
     fixed_qdq = native_mode == "fixed_all_w_svd_qdq"
+    if script_args.metis_aligned_backward and not fixed_qdq:
+        raise ValueError("Aligned backward requires fixed_all_w_svd_qdq")
     if script_args.metis_cache_fixed_qdq_scale and not fixed_qdq:
         raise ValueError("Cached QDQ scale requires fixed_all_w_svd_qdq")
     svd_mode = native_mode == "moving_mean_64_w_svd" or fixed_qdq
@@ -838,7 +845,7 @@ def main(script_args, training_args, model_args, dataset_args):
             backward_lowrank_svd=script_args.metis_backward_lowrank_svd,
             cache_quantized_weight=script_args.metis_cache_quantized_weight,
             compile_qdq=script_args.metis_compile_qdq,
-            te_backward_sr=script_args.metis_te_backward_sr,
+            te_backward_sr=script_args.metis_te_backward_sr or script_args.metis_aligned_backward,
             native_fp4=script_args.metis_native_fp4,
             native_bf16_backward=script_args.metis_native_bf16_backward,
             enable_nv_recipe=script_args.metis_enable_nv_recipe,
@@ -849,7 +856,8 @@ def main(script_args, training_args, model_args, dataset_args):
         model = replace_model_with_metis(model, metis_args)
         if fixed_qdq:
             install_fixed_qdq_svd(model, script_args.metis_native_calibration,
-                                  cache_scale=script_args.metis_cache_fixed_qdq_scale)
+                                  cache_scale=script_args.metis_cache_fixed_qdq_scale,
+                                  aligned_backward=script_args.metis_aligned_backward)
         if native_mode == "dynamic_local_mean_16" or native_moving_width:
             for layer in model.modules():
                 if isinstance(layer, BitLinear):

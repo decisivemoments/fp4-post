@@ -1,4 +1,5 @@
 from .quant import *
+from .aligned_backward import AlignedLinear, TransposeCache
 from .quant import _nvfp4_nosr_quantize_dequantize
 from .native_fp4 import (NativeFP4LinearFunction, WgradInputCache, condition_fp4_input,
                          decode_fp4_columns, fp4_linear, pack_fp4_operand, select_mean_channels,
@@ -587,7 +588,7 @@ class LinearLowbit(torch.nn.Module):
             init.uniform_(self.bias, -bound, bound)
     
     def forward(self, input, quantized_input=None, native_mean=None, native_shared_input=None,
-                native_fixed_amax=None, native_mean_width=0):
+                native_fixed_amax=None, native_mean_width=0, aligned=None):
         bias_compute = self.bias.to(self.compute_dtype) if self.bias is not None else None
         if self.native_fp4:
             activation = input.to(self.compute_dtype)
@@ -637,6 +638,9 @@ class LinearLowbit(torch.nn.Module):
 
         weight_compute = self.weight.to(self.compute_dtype)
         quantized_weight = self._get_quantized_weight(weight_compute)
+        if aligned is not None:
+            return AlignedLinear.apply(input.to(self.compute_dtype), weight_compute, bias_compute,
+                                       quantized_input, quantized_weight, *aligned)
         return LinearLowbitFunction.apply(
             input,
             weight_compute,
@@ -977,6 +981,20 @@ class BitLinear(nn.Module):
                 return self.ulinear(self.s * low_rank) + residual
             if share_activation:
                 shared_input = self._get_shared_quantized_input(x)
+                if getattr(self, "aligned_backward", False) and torch.is_grad_enabled():
+                    # Share one stochastic X.T across V/W and sibling projections.
+                    group = self.activation_group
+                    cache = None if group is None else group.get("aligned_cache")
+                    if cache is None or cache[0]() is not shared_input or cache[1]() is None:
+                        transpose_cache = TransposeCache()
+                        if group is not None:
+                            group["aligned_cache"] = (weakref.ref(shared_input), weakref.ref(transpose_cache))
+                    else:
+                        transpose_cache = cache[1]()
+                    args = (self.qdq_center, self.qdq_peak, transpose_cache)
+                    low = self.vlinear(x, quantized_input=shared_input, aligned=args)
+                    main = self.warmup_linear(x, quantized_input=shared_input, aligned=args)
+                    return self.ulinear(self.s * low) + main
                 if self.qdq_peak is not None and torch.is_grad_enabled() and x.requires_grad:
                     # Both STE branches use shared_input in forward and Wgrad.
                     # Route their input gradients through the calibration clip.
