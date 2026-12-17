@@ -9,7 +9,6 @@ from Metis.Metis import native_fp4 as native
 
 pack = native.pack_fp4_operand
 scaled_mm = torch._scaled_mm
-multiply = gm.sim.multiply
 
 
 def diff(a, b):
@@ -115,8 +114,6 @@ if __name__=='__main__':
     with (root/'trace.csv').open('w') as fp:
         trace = Trace(fp)
         gm.Replay.backward = staticmethod(trace.backward)
-        native.pack_fp4_operand = trace.record
 
-        torch._scaled_mm = trace.mm
         gm.sim.multiply = trace.sim_mm
         gm.run(root,sys.argv[2],trace)
