@@ -58,4 +58,4 @@ Pro Native、两台机器各自的原 QDQ 和 rounded 共五组。每组 128 题
 
 首批检查以 manifest.json 的前 16 题和每题 0–7 序号为准，验证首个 EOS 之后无填充、未结束样本长度为 1024。Pro 于 11:44:02 核验三组各 128 条，按 im_end、endoftext、触顶顺序，Native 为 121、3、4，原 QDQ 为 120、0、8，rounded 为 120、0、8。只用于协议验收。最终 boxed 统计可对两端目录分别运行 `python3 scripts/grpo/fixed_svd/answer_structure.py "$r" "$base"`，读取 box 字段，base 为 Qwen3-0.6B 模型目录。
 
-kvcache5 首批检查另由服务器 tmux q06-first-1217 执行目录中的 check_first.py，结果写入 first.log。11:45:46 两个生成进程尚未写出首批，不能将空文件解读为零截断。
+kvcache5 首批检查另由服务器 tmux q06-first-1217 执行目录中的 check_first.py，结果写入 first.log。11:46:11 首批各 128 条均通过。按 im_end、endoftext、触顶顺序，原 QDQ 为 105、3、20，rounded 为 123、0、5。仅覆盖 16 道题，等全量配对统计后再判断。
