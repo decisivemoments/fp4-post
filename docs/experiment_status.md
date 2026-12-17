@@ -1,5 +1,7 @@
 # 论文实验状态与排程
 
+12 月 17 日 15:09:25 上海时间，[PPU boxed 五组续查](ppu_deepmath_boxed_2026-12-16.md#12-月-17-日下午续查)。旧快照固定均值和中心化 amax，线性 1e-6。run.log 均推进，guard.log 已核对。0.6B Direct 的 post1、kvcache4 到 601、599，W-SVD 的 test、post3 到 593、585，1.7B W-SVD 的 post2 到 541，末 20 步梯度中位数 47.941。kvcache5 查时无进程，未改排程。
+
 12 月 17 日 15:05 上海时间，[0.6B 前向与反向整合核对](q06_integration_1217.md)。Pro 6000 与 kvcache5 的 D450 W-SVD 固定均值和 amax 对照均为零更新。核对 d4a8faa，训练已有可选反向，sa 前向仍在诊断脚本，两者尚未联合训练。
 
 12 月 17 日 14:48:21 上海时间，[PPU BF16 GEMM 归约对照](q06_mm_1217.md)。Pro 6000 卡 1 与 kvcache5 卡 6，0.6B D450 W-SVD 固定均值和 amax，零更新。两端 q06-grad-1217-8、9 的 run.log 均退出 0。PPU 默认四组真实主乘积与 Pro Native 全部一致，合成长归约差 22/3145728，关闭低精度归约对 PPU 所测输出无影响。保留 PPU 默认配置。
