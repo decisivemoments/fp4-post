@@ -1,5 +1,7 @@
 # NVFP4 强化学习后训练硕士论文研究计划
 
+12 月 17 日 13:47 上海时间，[D450 BF16 与归一化、注意力复核](q06_norm_1217.md)。Pro 6000 卡 1 的 q06-norm-1217/run.log 退出 0。0.6B W-SVD 固定均值与 amax，零更新。对 1013 个位置，Pro 同机单换 RMSNorm 或 Attention，BF16 首选词变化 6、8 个，Native FP4 变化 65、74 个。创智 SSH 超时，跨机 BF16 待测。
+
 12 月 17 日 12:22 上海时间，[D450 自由生成和前向舍入排查](q06_rounding_1217.md)。Pro 6000 与 kvcache5 的 Qwen3-0.6B D450 固定均值、固定 amax、W-SVD rank 64，非思考双 EOS。q06-free-1217、q06-code-1217 的 queue.log 均以 0 退出，七组各 1024 条。PPU 原版、只改选码、组合版触顶 95、43、35 条，Pro Native 32 条。q06-order-1217 的纯模拟在 Pro D450、B1000 短前缀复现所有 logits，D1000 有一处首选词不同。PPU 仍有跨设备残差。零更新，尚无梯度趋势因果结论。
 
 12 月 17 日 11:46 上海时间，[0.6B 前向对齐计划与实测](q06_forward_1217.md)。固定全通道均值、固定中心化 amax、D 为 W-SVD rank 64，零更新。Pro 6000 D1000 依据舍入后尺度选码，prefill 投影相对误差中位数 9.49% → 1.04%。D450、D1000、B1000 短前缀 KL 均下降。kvcache5 复核 D450 同权重同前缀的所选词平均绝对 log-prob 差 0.162 → 0.117。两端 q06-free-1217/queue.log 已启动 D450 非思考双 EOS 五组自由生成，首批各 128 条验证通过，kvcache5 first.log 记录原 QDQ 和 rounded 触顶 20、5 条，全量待汇总。
