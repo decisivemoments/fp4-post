@@ -12,6 +12,6 @@ base=/cfs/users/zhangjunyi/fp4-post-models/Qwen3-0.6B
 gpu=${2:?device}
 used=$(nvidia-smi -i "$gpu" --query-gpu=memory.used --format=csv,noheader,nounits)
 ((used<100))
-trap 'echo "$(date -Is) exit $?"' EXIT
+trap 'rc=$?; echo "$(date -Is) exit $rc"' EXIT
 echo "$(date -Is) gpu=$gpu"
 CUDA_VISIBLE_DEVICES=$gpu python -u "$r/scripts/grpo/fixed_svd/${PROBE:-forward_probe}.py" "$r" "$base" "${3:-D}" "${4:-1000}"
