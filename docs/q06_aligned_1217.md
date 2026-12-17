@@ -1,4 +1,4 @@
-# kvcache5 上的 Qwen3-0.6B 联合对齐训练
+# Qwen3-0.6B 联合对齐训练与 post2 换组
 
 2026-12-17 上海时间。由 Qwen3-0.6B 基座重新开始，目标使用和 [test 组](ppu_deepmath_boxed_2026-12-16.md) 相同的 1569 步线性衰减计划，保留第 1000 步断点。在第 1000 步截短调度会改变学习率，故保留原计划。
 
@@ -34,3 +34,18 @@ tmux new-session -d -s "aligned-1217-$i" -c "$PWD" "bash $r/code/scripts/grpo/bo
 | test | 603 | 157.17 | 17.33 | 42.17 |
 | post3 | 595 | 156.77 | 17.64 | 42.41 |
 | post2 | 550 | 165.13 | 20.64 | 46.74 |
+
+## post2 接替 1.7B
+
+12 月 17 日上海时间。旧目录 outputs/grpo/ppu-deepmath-boxed-1216/post2 的 guard.log 于 15:34:32 确认 checkpoint-550，batch-16/run.log 记录 Q17_READY 550 pause False。15:48 在同一文件系统用 cp -al 将整目录保留到 retained-550/checkpoint-550，位于滚动清理范围之外。retained-550/files.txt 记录 38 个文件。用该实验的 guard_grpo_checkpoints.py 对保留路径调用 signature，核实步号、latest 标签和 21 个必需非空文件。这是硬链接保留，适合只读恢复，未进行完整加载测试。15:49:06 对核实过的 boxed-post2 会话发送 Ctrl-C。旧日志最后完成 555 步，queue.log 15:49:10 退出，八卡无残留进程，551–555 的更新不在 550 断点内。
+
+新组从基座初始化。r 为 outputs/grpo/ppu-q06-aligned-post2-1217-1，版本 04845dc，远端 tmux 名 q06-post2-1217-1。沿用上文 git archive 和 aligned.sh 命令，改用 post2 会话与新目录。核对 test 的 command.sh 共 96 项，除目录前缀和新增的两个量化开关外完全匹配。新组使用独立的 0.6B 校准文件副本。旧 1.7B 的 Q17_ROOT 没有传入。
+
+双 EOS 实现核查涵盖 Transformers 生成和 TRL 返回序列两处。TRL 0.26 本地实现先在 im_end 处裁剪，DualStopMixin 仅处理生成段，在 im_end 或 endoftext 首次出现处保留该 token 并删除后缀，裁齐可选 log-prob。之后 TRL 按裁后长度构造 mask，截断统计同时接受 EOS 和 PAD，Qwen3 的 PAD 即 endoftext。提示端左填充不参与检测。
+
+15:51:16 在 post2 卡 6 开始 smoke，验证同批三条强制序列。第一条在第一个 token 命中 im_end，第二条在第二个 token 命中 endoftext，第三条走到长度上限。真实 generate 产生预期的补齐序列，另用模拟 TRL 四元组验证 DualStopMixin 的左填充保留以及有无 log-prob 两种返回值。单投影的有梯度和无梯度计算与独立 sa 参考相等，验证裁剪和缓存刷新。生成图回放 4 次，位置检查通过，196 个投影的四类参数梯度有限且非零。smoke.log 记录 SMOKE_OK 11.708121299743652。15:52:31 queue.log 启动八卡。15:54:05 batch-64/run.log 已有 8 份 BOXED_REWARD_OK、MATCHED_SA_ALIGNED_BACKWARD、Qwen3 non-thinking, dual EOS 及 NONTHINK_PROMPT_OK。
+
+
+15:56:53 确认八个进程均记录 POSITION_ALIGNED，完成第 1 步。grad_norm 0.332217，reward 0.087891，截断率 0.265625，entropy 0.568848，step_time 155.15 秒。首步内观察到单卡最高占用 94319 MiB，更新后各卡用量回落。对照 test 首步分别为 0.368883、0.101563、0.201172、耗时 112.81 秒。单步速度和训练指标均不足以推断长期表现。guard.log 确认监听新组 batch-64/train，间隔 10 秒，保留策略同 test。
+
+15:59:06 观察到第 2/1569 步完成，grad_norm 0.431474，学习率 9.9936265e-7，前两步共约 307 秒，八进程继续运行，无 Traceback。按此暂估第 1000 步在 12 月 19 日上午，尚未确认新组首个 checkpoint。第 1000 步属于保留的整百档。
