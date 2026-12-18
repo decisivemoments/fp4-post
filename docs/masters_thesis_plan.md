@@ -1,5 +1,7 @@
 # NVFP4 强化学习后训练硕士论文研究计划
 
+12 月 18 日 22:59 上海时间，[权重缓存核查](cache_refresh_1218.md)。Pro 6000 的 0.6B A/B/C/D 450 和 B/D 续至 1000 通过 Native 实卡 9 项。PPU 固定均值 B/D 的 test、post1、kvcache4、post2 及 post3 Math-7B 实际快照通过 CPU 8 项，均有更新回调，未发现 7 月缺失刷新问题。核查零次训练更新。7B 正式日志已完成 1/1569。
+
 12 月 18 日 22:53 上海时间，[110 旧 Math GRPO 缓存核查](math_grpo_cache_1218.md)。1.5B 与 7B Direct、Hadamard、Full 六个归档配置均开量化权重缓存并指向 ZeRO-2。四个历史提交的 CPU 模块探针 14 项复现旧值命中，含 Full 残差 W 和 V。零次训练更新。缺逐步命中证据，三组并列作历史观察。
 
 12 月 18 日 22:44 上海时间，[post3 固定 amax 基线](ppu_fixed_baselines_1218.md)。Direct、Hadamard 原始激活峰值和位置对齐，7a69401 的 CPU 与 PPU 小模型测试通过，17800b1 的 0.6B 两组 prepare.log 通过，1.5B 仅核验模板。基线 0 步。建议两规模做同协议比较，7B 限于规模验证。[7B 双固定 D](math7_base_1218.md) 试跑每卡 8 × 累积 8，已分配峰值 51.57 GiB，312.74 秒。queue.log 确认 22:35:51 正式启动，初始化中，0/1569 步。
