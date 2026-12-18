@@ -1,5 +1,7 @@
 # 论文实验状态与排程
 
+12 月 18 日 18:16:16 上海时间，[Pro 6000 B/D 均值回放](q06_mean_1218.md)，0.6B 固定均值 Direct/W-SVD 1–1000 步，零更新。q06-mean-1218/cpu.log 退出 0，retention.csv 中 Fixed→Previous 为 92.73%→99.39%、89.35%→99.30%。通道 277 同时出现均值偏移和尾部超限。replay.log 显示四卡冻结回放等待既有评测。
+
 12 月 18 日 17:57:30 上海时间，[Pro 6000 默认思考双 EOS 复评](q06_pro_recheck_1218.md#默认思考主对照)已排在非思考之后，卡 1–4，0.6B A/B/C/D 450、B/D 1000，BF16、Native 和新版模拟 QDQ，零更新。q06-pro-thinking-1218/queue.log 显示等待中。
 
 12 月 18 日 17:53:14 上海时间，[Pro 6000 六档统一复评](q06_pro_recheck_1218.md)已在卡 1–4 排队。0.6B Direct / W-SVD 有无固定均值，450 四组及 1000 B/D，非思考双 EOS，BF16、Native 与新版模拟 QDQ，零更新。q06-pro-recheck-1218/450-*-bf16.log 各到 16/128 题，最终结果待核验。
