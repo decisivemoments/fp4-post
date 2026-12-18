@@ -1,5 +1,7 @@
 # NVFP4 强化学习后训练硕士论文研究计划
 
+12 月 18 日 17:57:30 上海时间，[Pro 6000 默认思考双 EOS 复评](q06_pro_recheck_1218.md#默认思考主对照)已排在非思考之后，卡 1–4，0.6B A/B/C/D 450、B/D 1000，BF16、Native 和新版模拟 QDQ，零更新。q06-pro-thinking-1218/queue.log 显示等待中。
+
 12 月 18 日 17:53:14 上海时间，[Pro 6000 六档统一复评](q06_pro_recheck_1218.md)已在卡 1–4 排队。0.6B Direct / W-SVD 有无固定均值，450 四组及 1000 B/D，非思考双 EOS，BF16、Native 与新版模拟 QDQ，零更新。q06-pro-recheck-1218/450-*-bf16.log 各到 16/128 题，最终结果待核验。
 
 12 月 18 日 09:28:42 上海时间，[五组 PPU 交接](handoff_2026-12-18.md)。Qwen3-0.6B 固定全通道均值和中心化 amax，线性 1e-6。各组 batch-64/run.log 与 guard.log 确认新版 post2 W-SVD 非思考双 EOS 到 355，断点 350，末 20 步梯度中位数 0.416，奖励 33.70%，截断 16.94%。旧 W-SVD 的 test、post3 到 1008、1000，post3 末窗梯度 142.754，截断 84.22%。旧 Direct 的 post1、kvcache4 到 1027、1024。旧四组均已存 1000。未改排程。

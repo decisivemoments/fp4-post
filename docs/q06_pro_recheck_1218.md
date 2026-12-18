@@ -10,3 +10,9 @@
 ```bash
 tmux new-session -d -s pro-four-rerun -c "$r" 'bash scripts/grpo/fixed_svd/pro_recheck.sh . >queue.log 2>&1'
 ```
+
+## 默认思考主对照
+
+12 月 18 日 17:57:30 上海时间，Pro 6000 的 pro-thinking-1218 已挂起等待上面两个 tmux 会话退出。独立目录 outputs/grpo/q06-pro-thinking-1218，queue.log 已记录 waiting，尚未生成。六档 training_args.bin 的 chat_template_kwargs 均为 None，模板仅在显式关闭思考时插入空思考段。17:57 用实际 tokenizer 验证 128/128 题默认末尾均为 151644、77091、198。双 EOS 是评测统一约定。模板之外沿用上一轮设置，仅用卡 1–4，零更新。
+
+从 bdbafad 导出 src 与 scripts/grpo/fixed_svd，链接上一轮 A/B/C/D、data、manifest.json、k0.pt、kall.pt、.conda-fp4。等待结束后在此目录执行 `bash scripts/grpo/fixed_svd/pro_recheck.sh . default >>queue.log 2>&1`。逐条文件为 paired/*.jsonl，全量校验后写入本目录 summary.csv。上一轮非思考保留作跨模板诊断。
