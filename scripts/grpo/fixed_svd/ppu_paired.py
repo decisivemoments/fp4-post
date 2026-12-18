@@ -91,7 +91,7 @@ def loop_start(tokens):
 
 
 @torch.no_grad()
-def main(root, base, arm, step, mode, batch, *, start_question=0, stop_question=128):
+def main(root, base, arm, step, mode, batch, *, start_question=0, stop_question=128, default_thinking=False):
     start = time.monotonic()
     dest = root / 'paired' / f'{step}-{arm}-{mode}.jsonl'
     assert 0 <= start_question < stop_question <= 128
@@ -109,13 +109,17 @@ def main(root, base, arm, step, mode, batch, *, start_question=0, stop_question=
     check_tokens(tok)
     cfg = GenerationConfig(pad_token_id=tok.pad_token_id, eos_token_id=list(STOPS),
                            max_new_tokens=1024, do_sample=True, temperature=1., top_p=1., top_k=0, use_cache=True)
+    template_kwargs = {} if default_thinking else {"enable_thinking": False}
     tmp = dest.with_suffix('.partial')
     with tmp.open('w') as out:
         for offset in range(start_question, stop_question, batch):
             ids = [i for i in panel[offset:offset + batch] for _ in range(8)]
             inputs = tok.apply_chat_template([data['prompt'][i].as_py() for i in ids], tokenize=True,
                                              return_dict=True, return_tensors='pt', padding=True,
-                                             enable_thinking=False, add_generation_prompt=True).to('cuda')
+                                             add_generation_prompt=True, **template_kwargs).to('cuda')
+            if default_thinking:
+                suffix = tok.encode('<|im_start|>assistant\n', add_special_tokens=False)
+                assert all(row == suffix for row in inputs.input_ids[:, -len(suffix):].tolist())
             prepared = model.prepare_inputs_for_generation(
                 inputs.input_ids, attention_mask=inputs.attention_mask,
                 cache_position=torch.arange(inputs.input_ids.size(1), device='cuda'))

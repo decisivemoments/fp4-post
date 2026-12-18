@@ -4,6 +4,12 @@ set -euo pipefail
 [[ -n "$TMUX" ]]
 r=$(realpath "$1")
 cd "$r"
+template=${2:-nonthinking}
+[[ $template == nonthinking || $template == default ]]
+echo "$(date -Is) template=$template dual EOS"
+if ! (set -C; echo "$template" >template.txt) 2>/dev/null; then
+    [[ $(cat template.txt) == "$template" ]]
+fi
 export CUDNN_HOME=/usr/local/lib/python3.12/dist-packages/nvidia/cudnn
 export LD_LIBRARY_PATH="$CUDNN_HOME/lib:${LD_LIBRARY_PATH:-}"
 export PYTHONPATH="$r/src:$r/src/grpo:/tmp/fp4-te-runtime:/tmp/fp4-ds-runtime:/usr/local/lib/python3.12/dist-packages"
@@ -20,14 +26,14 @@ worker() {
         used=$(nvidia-smi -i "$gpu" --query-gpu=memory.used --format=csv,noheader,nounits)
         if ((used>100)); then echo "busy $gpu"; return 1; fi
         echo "$(date -Is) $gpu $arm $step $mode"
-        "$r/.conda-fp4/bin/python" -u - "$r" "$base" "$arm" "$step" "$mode" >>"$step-$arm-$mode.log" 2>&1 <<'PY'
+        "$r/.conda-fp4/bin/python" -u - "$r" "$base" "$arm" "$step" "$mode" "$template" >>"$step-$arm-$mode.log" 2>&1 <<'PY'
 import sys
 from pathlib import Path
 sys.path.insert(0, 'scripts/grpo/fixed_svd')
 from aligned_pair import Native, Aligned, panel
-root, base, arm, step, mode = sys.argv[1:]
+root, base, arm, step, mode, template = sys.argv[1:]
 panel.Projection = {'native': Native, 'rounded': Aligned, 'bf16': panel.Projection}[mode]
-panel.main(Path(root), base, arm, int(step), mode, 16)
+panel.main(Path(root), base, arm, int(step), mode, 16, default_thinking=template == "default")
 PY
     done
 }
