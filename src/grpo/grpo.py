@@ -227,6 +227,40 @@ def replace_model_with_metis(model, metis_args = None):
     return model
 
 
+def _activation_profile_key(name):
+    return name.replace(".k_proj", ".q_proj").replace(".v_proj", ".q_proj").replace(".up_proj", ".gate_proj")
+
+
+def install_fixed_amax_qdq(model, path):
+    """Attach raw activation peaks to unsplit QDQ projections; RHT leaves X unrotated."""
+    profile = torch.load(path, map_location="cpu", weights_only=True)
+    targets = [(n, m) for n, m in model.named_modules() if isinstance(m, BitLinear)]
+    groups = {}
+    for name, layer in targets:
+        linear = layer.warmup_linear
+        if layer.is_svd_quant or linear.native_fp4 or layer.native_moving_mean_width:
+            raise ValueError(f"Expected unsplit direct QDQ: {name}")
+        key = _activation_profile_key(name)
+        mean, raw, _ = profile[key]
+        if mean.shape != (linear.in_features,) or raw.numel() != 1:
+            raise ValueError(f"Calibration shape mismatch: {name}")
+        if key not in groups:
+            peak = raw.to(layer.compute_dtype).reshape(())
+            if not torch.isfinite(peak) or peak <= 0:
+                raise ValueError(f"Invalid raw amax: {key}")
+            groups[key] = peak
+    layers = model.config.num_hidden_layers
+    if not layers or len(targets) != 7 * layers or len(groups) != 4 * layers or set(groups) != set(profile):
+        raise ValueError("Expected seven projections and four activation groups per layer")
+    for name, layer in targets:
+        key = _activation_profile_key(name)
+        layer.qdq_peak = groups[key].to(layer.warmup_linear.weight.device)
+        layer.qdq_center = torch.zeros_like(layer.qdq_peak)
+        layer.cache_fixed_qdq_scale()
+    print(f"Fixed QDQ amax=raw mean=none projections={len(targets)} groups={len(groups)} "
+          f"sha256={sha256(Path(path).read_bytes()).hexdigest()}", flush=True)
+
+
 def install_fixed_qdq_svd(model, path, *, cache_scale=False, aligned_backward=False, aligned_forward=False):
     """Use the same Qwen3-0.6B kall.pt groups as the native factorial D arm."""
     if aligned_forward and (not aligned_backward or cache_scale):
@@ -238,7 +272,7 @@ def install_fixed_qdq_svd(model, path, *, cache_scale=False, aligned_backward=Fa
         if (not layer.is_svd_quant or layer.s.numel() != 64 or layer.vlinear.native_fp4
                 or layer.warmup_linear.native_fp4 or layer.native_moving_mean_width):
             raise ValueError(f"Expected split rank-64 QDQ without moving mean: {name}")
-        key = name.replace(".k_proj", ".q_proj").replace(".v_proj", ".q_proj").replace(".up_proj", ".gate_proj")
+        key = _activation_profile_key(name)
         mean, _, peak = profile[key]
         mean, peak = mean.to(layer.compute_dtype), peak.to(layer.compute_dtype)
         if (mean.shape != (layer.warmup_linear.in_features,) or not mean.isfinite().all()
@@ -513,7 +547,7 @@ class GRPOScriptArguments(ScriptArguments):
     metis_native_fixed_mode: str = field(
         default="direct",
         metadata={"choices": ["direct", "fixed", "fixed_mean_bias16", "dynamic_local_mean_16",
-                              "moving_mean_16", "moving_mean_64_w_svd", "fixed_all_w_svd_qdq"]},
+                              "moving_mean_16", "moving_mean_64_w_svd", "fixed_all_w_svd_qdq", "fixed_amax_qdq"]},
     )
     metis_native_calibration: str | None = field(
         default=None,
@@ -522,6 +556,10 @@ class GRPOScriptArguments(ScriptArguments):
     same_weight_logprob_steps: str = field(
         default="",
         metadata={"help": "Comma-separated optimizer steps at which to record the first rollout of each rank."},
+    )
+    align_position_ids: bool = field(
+        default=False,
+        metadata={"help": "Derive full-sequence positions from the attention mask, including BF16 controls."},
     )
     metis_aligned_forward: bool = field(
         default=False,
@@ -796,6 +834,10 @@ def main(script_args, training_args, model_args, dataset_args):
     fixed_mode = native_mode in ("fixed", "fixed_mean_bias16")
     native_moving_width = {"moving_mean_16": 16, "moving_mean_64_w_svd": 64}.get(native_mode, 0)
     fixed_qdq = native_mode == "fixed_all_w_svd_qdq"
+    raw_qdq = native_mode == "fixed_amax_qdq"
+    if raw_qdq and (script_args.metis_native_fp4 or not script_args.metis_native_calibration
+                    or script_args.metis_compile_qdq or script_args.metis_merge_rollout_weights):
+        raise ValueError("fixed_amax_qdq requires eager unsplit QDQ and a raw kall.pt profile")
     if script_args.metis_aligned_forward and not script_args.metis_aligned_backward:
         raise ValueError("Enable aligned backward with aligned forward")
     if script_args.metis_aligned_backward and not fixed_qdq:
@@ -807,8 +849,8 @@ def main(script_args, training_args, model_args, dataset_args):
                       or not script_args.metis_native_calibration):
         raise ValueError("Fixed QDQ W-SVD requires kall.pt and non-native QDQ without Hadamard.")
     if native_mode != "direct":
-        if not script_args.use_metis or (not script_args.metis_native_fp4 and not svd_mode):
-            raise ValueError("This calibration mode requires Metis with native FP4 or supported QDQ W-SVD.")
+        if not script_args.use_metis or (not script_args.metis_native_fp4 and not (svd_mode or raw_qdq)):
+            raise ValueError("This calibration mode requires Metis with native FP4 or supported fixed QDQ.")
         if fixed_mode and not script_args.metis_native_calibration:
             raise ValueError("Fixed NVFP4 requires a calibration file.")
         if (script_args.metis_enable_forward_svd != svd_mode or script_args.metis_enable_activation_svd
@@ -863,14 +905,15 @@ def main(script_args, training_args, model_args, dataset_args):
             hadamard_backend=script_args.metis_hadamard_backend,
         )
         model = replace_model_with_metis(model, metis_args)
+        if raw_qdq:
+            install_fixed_amax_qdq(model, script_args.metis_native_calibration)
+            print("FIXED_AMAX_QDQ", "Hadamard" if script_args.metis_enable_nv_recipe else "Direct", flush=True)
         if fixed_qdq:
             install_fixed_qdq_svd(model, script_args.metis_native_calibration,
                                   cache_scale=script_args.metis_cache_fixed_qdq_scale,
                                   aligned_backward=script_args.metis_aligned_backward,
                                   aligned_forward=script_args.metis_aligned_forward)
             if script_args.metis_aligned_forward:
-                from qwen_protocol import align_positions
-                model.register_forward_pre_hook(align_positions, with_kwargs=True)
                 print("MATCHED_SA_ALIGNED_BACKWARD", flush=True)
         if native_mode == "dynamic_local_mean_16" or native_moving_width:
             for layer in model.modules():
@@ -888,6 +931,10 @@ def main(script_args, training_args, model_args, dataset_args):
             digest = checksum.hexdigest()
             print(f"Native FP4 calibration: mode={script_args.metis_native_fixed_mode} "
                   f"path={calibration} sha256={digest}")
+
+    if raw_qdq or script_args.metis_aligned_forward or script_args.align_position_ids:
+        from qwen_protocol import align_positions
+        model.register_forward_pre_hook(align_positions, with_kwargs=True)
 
     if training_args.gradient_checkpointing and hasattr(model, "config"):
         model.config.use_cache = False
@@ -913,7 +960,7 @@ def main(script_args, training_args, model_args, dataset_args):
         trace = SameWeightLogprobs(training_args.output_dir, rows=2, rank=training_args.process_index)
 
     def generate_with_cache(*args, **kwargs):
-        if (q17 or script_args.metis_aligned_forward) and not getattr(model, "_q17_prompt_checked", False):
+        if (q17 or raw_qdq or script_args.metis_aligned_forward) and not getattr(model, "_q17_prompt_checked", False):
             ids = kwargs.get("input_ids", kwargs.get("inputs", args[0] if args else None))
             assert ids is not None and (not q17 or ids.shape[0] == 64), "Expected 64 sequences per rank"
             tails = trainer.processing_class.batch_decode(ids[:, -16:])

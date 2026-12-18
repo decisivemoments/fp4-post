@@ -1039,6 +1039,13 @@ class BitLinear(nn.Module):
                     y = y + self.warmup_linear(x)
             
             
+        elif self.qdq_peak is not None:
+            # Both full forward and token decode consume the same fixed X scale.
+            # Pass the clamp through the STE input so saturated dX is zero.
+            shared_input = self._get_shared_quantized_input(x)
+            if torch.is_grad_enabled() and x.requires_grad:
+                x = x.to(self.compute_dtype).clamp(-self.qdq_peak, self.qdq_peak)
+            y = self.warmup_linear(x, quantized_input=shared_input)
         elif (isinstance(self.warmup_linear, LinearLowbit)
               and self.warmup_linear.native_fp4 and self.activation_group is not None):
             shared_input, _ = self._get_shared_native_input(x)
