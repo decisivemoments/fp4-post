@@ -1,0 +1,46 @@
+# 创智 post3 · Qwen2.5-Math-7B Base 双固定 GRPO
+
+2026-12-18 上海时间。目标是独立验证从原始 Base 开始的 D 配方。历史 QAD 初始化的 [Full](math_full_audit_1218.md) 单列。PPU 采用模拟 FP4 QDQ、BF16 GEMM。单组训练可检验可训练性，不能单独判断 D 相对 B 的优势。
+
+## 换组依据
+
+22:03:26 读取五组 Qwen3-0.6B 的 batch-64/run.log 和 guard.log。末 20 步取梯度中位数和其他均值。B 为 Direct，D 为 W-SVD rank 64，均固定全通道 mean 与中心化 amax，目标 1569 步。旧组在 outputs/grpo/ppu-deepmath-boxed-1216/实例名，新组在 outputs/grpo/ppu-q06-aligned-post2-1217-1。
+
+| 实例 | 配方 | 步 / 断点 | 梯度 | 训练奖励 | 截断 | 熵 |
+|---|---|---:|---:|---:|---:|---:|
+| post1 | 旧 B 非思考 | 1308 / 1300 | 0.253 | 36.51% | 32.03% | 0.510 |
+| kvcache4 | 旧 B 默认 | 1305 / 1300 | 0.260 | 35.90% | 39.51% | 0.545 |
+| test | 旧 D 非思考 | 1281 / 1280 | 7.254 | 30.50% | 23.41% | 0.145 |
+| post3 | 旧 D 默认 | 1275 / 1270 | 196.481 | 12.54% | 86.06% | 0.124 |
+| post2 | 新 D 非思考双 EOS | 588 / 580 | 0.456 | 34.14% | 3.26% | 0.353 |
+
+22:04–22:05 各实例 ppu-smi 瞬时显存 MiB，按 0–7 排列。除 kvcache4 卡 2、3、7 利用率分别 72%、60%、54%，其余均 100%，各卡不可纠正 ECC 计数为 0。
+
+| 实例 | 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| post1 |24663|35421|26233|43997|22155|22189|24487|32199|
+| kvcache4 |25719|35065|26605|43785|22927|22169|23843|30983|
+| test |25103|36425|26221|36417|22179|22291|24515|34871|
+| post3 |25267|36329|26705|43807|22677|22665|24927|31109|
+| post2 |35333|34663|38315|36253|35127|33339|35815|41861|
+
+22:08:41–43 经确认用 switch.py 核验两次八 rank 完整签名后仅停 post3。进度条 1277，保留 post3/batch-64/train/checkpoint-1270，未试恢复。其余四组未调整。
+
+## 配方与复现
+
+共享工作目录 w 见[实例说明](inspire_ppu_workspace.md)。r 为 $w/fp4-post/outputs/grpo/ppu-math7-base-1218。post3 八张 ZW810，远端 tmux math7-base。原始模型 $w/Qwen2.5-Math-7B，无 QAD。原生 ChatML assistant 前缀，EOS 和 pad 均为 151643。DeepMath boxed v1 共 100435 题，accuracy_reward。BF16 校准与训练均最多生成 1024 token。D 使用 W-SVD rank 64，固定全通道 mean 与固定中心化 amax，前反向对齐，SDPA、ZeRO-2、梯度检查点，学习率 1e-6 线性，seed 42。
+
+- 2428fa5 的 prepare.log 已验证数据和题单 SHA-256、模板、判分正负例及左填充位置编号。switch.log 保存切换记录。
+- 55c0cfc 的 calibration/code 和 calibration/queue.log 对应首次 run，22:11:21 前八卡各生成 32 条，cal/0.log 至 7.log、panel-*.pt 和 profile-*.pt 齐全。为加入实测，分片完成后终止原启动脚本，未开始更新。
+- c8bf0dc 的 code 快照与前次校准脚本逐字节一致。用 profiled 合并已有分片，再在 probe-*/run.log 独立试跑一次优化器更新。每卡微批量依次候选 8、4、2、1，与梯度累积次数乘积固定 64，steps_per_generation 等于累积次数。各卡峰值已分配显存距总量至少 10 GiB 且指标有限方可入选。试跑不保存模型。正式从 Base 重载，8 卡每次更新生成 512 条，G8 即 64 题，丢尾共 1569 次更新。每 10 步保存，保留整百和最新完整断点。
+- 复现时在新实验目录用 git archive 导出 src、scripts/grpo、configs/grpo 和 tools/guard_grpo_checkpoints.py 到 code，记录 commit。完整新跑用 run 替换 profiled。实际远端命令如下。
+
+```bash
+tmux new -ds math7-base "bash $r/code/scripts/grpo/boxed/math7.sh $w $r profiled >$r/queue.log 2>&1"
+```
+
+正式命令见 batch-64/command.sh，日志见 batch-64/run.log 和 guard.log，产物在 batch-64/train。试跑数据不得计入论文曲线。
+
+## 实际进度
+
+22:12:53 queue.log 显示 112 组，214465 个有效 token。kall.pt 的 SHA-256 为 `7919ab1ba42d8412f7a70cc67c638b41bf7c30ef222c4ec1bdc492e5dcfa19f6`。22:14:01 probe-8/run.log 通过 BOXED_REWARD_OK 并加载四片权重，八卡初始化 W-SVD。probe-8/command.sh 核实每卡 8、累积 8、生成间隔 8、G8、上限 1024、1569 步。正式 0 步，试跑尚未返回峰值。22:14:12 在远端 tmux math7-watch 启动每分钟采样，startup.log 记录时间、队列阶段和各卡 ppu-smi，至首个十步断点或队列退出。最终峰值以 probe-*/train/peak-0 至 peak-7 为准，分别记录已分配、预留和设备总字节。一次通过不能保证后续所有序列长度下都不会超显存。

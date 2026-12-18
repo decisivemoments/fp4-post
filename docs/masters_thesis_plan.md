@@ -1,5 +1,7 @@
 # NVFP4 强化学习后训练硕士论文研究计划
 
+12 月 18 日 22:14 上海时间，[创智 post3 Math-7B Base 双固定](math7_base_1218.md)。旧 0.6B D 默认组停在 1277，保留断点 1270。新版 post2 末窗梯度 0.456、截断 3.26%（588 步）。7B 原始 Base 无 QAD，W-SVD rank 64、固定全通道 mean 和中心化 amax，模拟 QDQ，线性 1e-6。queue.log 确认 112 组校准完成，c8bf0dc 的 probe-8/run.log 显示八卡正在初始化，正式 0/1569 步，固定每步 64 题 × 8 条，最长 1024。与历史 Full 分开报告。
+
 12 月 18 日 21:41–21:44 上海时间，[110 归档复核](math_full_audit_1218.md)。Qwen2.5-Math Base 历史 Full 配置指向 Top-100 KL 自蒸馏后权重，W-SVD rank 64 加均值处理。1.5B 单事件 1–1529 首步奖励 7.81%，7B 四条从头长事件首步 18.36%–19.14%。证据为模型配置、原始 TensorBoard 和[逐事件分窗](results/math_full_windows_1218.csv)。旧 Full 未确认双固定，零次新更新。
 
 **当前决策。** 以 Qwen3-0.6B 的 W-SVD rank 64、固定全通道激活均值和固定中心化残差 amax（D）为主方法，Direct 双固定（B）为关键对照。以独立持出和下游检验适用范围。Qwen2.5-Math 历史结果支持联合补偿的早期实践，双固定的跨模型证据仍待补。目标在 2027 年 1 月 15 日前冻结主表，运行状态见[实验索引](experiment_status.md)。

@@ -1,5 +1,7 @@
 # 论文实验状态与排程
 
+12 月 18 日 22:14 上海时间，[创智 post3 Math-7B Base 双固定](math7_base_1218.md)。旧 0.6B D 默认组停在 1277，保留断点 1270。新版 post2 末窗梯度 0.456、截断 3.26%（588 步）。7B 原始 Base 无 QAD，W-SVD rank 64、固定全通道 mean 和中心化 amax，模拟 QDQ，线性 1e-6。queue.log 确认 112 组校准完成，c8bf0dc 的 probe-8/run.log 显示八卡正在初始化，正式 0/1569 步，固定每步 64 题 × 8 条，最长 1024。与历史 Full 分开报告。
+
 12 月 18 日 21:41–21:44 上海时间，[110 归档复核](math_full_audit_1218.md)。Qwen2.5-Math Base 历史 Full 配置指向 Top-100 KL 自蒸馏后权重，W-SVD rank 64 加均值处理。1.5B 单事件 1–1529 首步奖励 7.81%，7B 四条从头长事件首步 18.36%–19.14%。证据为模型配置、原始 TensorBoard 和[逐事件分窗](results/math_full_windows_1218.csv)。旧 Full 未确认双固定，零次新更新。
 
 12 月 18 日 21:19:36 上海时间，[Pro 6000 双模板 P0](q06_p0_1218.md)。Qwen3-0.6B B/D 450、500、600、700、1000 长回答回放 q06-long-1218/queue.log 于 21:19:14 退出 0，[700 行汇总](results/q06_long_1218.csv)已核验。q06-p0-eight-1218/queue.log 确认八卡运行原始基座和 A/B/C/D 450、B/D 1000 持出及下游评测，双 EOS，零更新。
