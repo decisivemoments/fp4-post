@@ -21,6 +21,12 @@ seen = set()
 for f in train:
     seen.update(key(user(p)) for p in pq.read_table(f,columns=['prompt'])['prompt'].to_pylist())
 assert len(seen)>60000
+def canonical(s):
+    # Explicit TeX arguments for shorthand forms unsupported by the verifier.
+    s=re.sub(r'\\(d?frac)\s*(\d)',r'\\\1{\2}',s)
+    s=re.sub(r'(\\d?frac\{\d+\})\s*(\d)',r'\1{\2}',s)
+    return re.sub(r'\\sqrt\s*(\d)',r'\\sqrt{\1}',s)
+
 items = []
 for task,n in [('math_500',500),('amc',134)]:
     rows = []
@@ -30,7 +36,7 @@ for task,n in [('math_500',500),('amc',134)]:
             q=user(d['messages'])
             assert q and len(d['target'])==1
             rows.append(dict(task=task,uid=key(q),prompt=[dict(role='user',content=q)],
-                             solution=r'$\boxed{'+d['target'][0]+'}$',source=[f.stem,d['index']],train_overlap=key(q) in seen))
+                             solution=r'$\boxed{'+canonical(d['target'][0])+'}$',source=[f.stem,d['index']],train_overlap=key(q) in seen))
     assert len(rows)==n and len({x['uid'] for x in rows})==n
     print(task,n,'training matches',sum(x['train_overlap'] for x in rows))
     items.extend(rows)

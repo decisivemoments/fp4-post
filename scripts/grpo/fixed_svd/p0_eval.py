@@ -17,7 +17,7 @@ def batches(items):
             yield [(r,j) for r in group[start:start+128//g] for j in range(g)]
 
 
-def run(base,t,a,m):
+def run(base,t,a,m,part):
     import torch
     from native_pair import Native,panel
     from qwen_protocol import STOPS,check_tokens,first_completion
@@ -33,9 +33,9 @@ def run(base,t,a,m):
             panel.Projection=Native
         model=panel.load(base,Path.cwd(),a[0],int(a[1:]),m)
     start=time.monotonic()
-    todo=list(batches(items))
+    todo=list(enumerate(batches(items)))[part::2]
     with torch.no_grad():
-        for b,batch in enumerate(todo):
+        for jbatch,(b,batch) in enumerate(todo):
             dest=out/f'{b:02d}.jsonl'
             if dest.exists():
                 continue
@@ -73,8 +73,8 @@ def run(base,t,a,m):
                         repeated=int(panel.loop_start(tokens) is not None),length=len(tokens),tokens=tokens))+'\n')
             dest.with_suffix('.tmp').replace(dest)
             elapsed=time.monotonic()-start
-            print(time.strftime('%FT%T'),t,a,m,task,len(rows),f'{b+1}/{len(todo)}',round(elapsed,1),
-                  'ETA',round(elapsed*(len(todo)-1-b)/(b+1)),flush=True)
+            print(time.strftime('%FT%T'),t,a,m,task,len(rows),f'{jbatch+1}/{len(todo)}',round(elapsed,1),
+                  'ETA',round(elapsed*(len(todo)-1-jbatch)/(jbatch+1)),flush=True)
 
 
 def summary():
@@ -102,4 +102,4 @@ if __name__=='__main__':
     if sys.argv[1]=='summary':
         summary()
     else:
-        run(sys.argv[1],*jobs[int(sys.argv[2])])
+        run(sys.argv[1],*jobs[int(sys.argv[2])//2],int(sys.argv[2])%2)
