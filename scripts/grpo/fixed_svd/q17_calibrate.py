@@ -24,7 +24,11 @@ def prompts(root, base):
     inputs = tok.apply_chat_template([data['prompt'][i].as_py() for i in ids], enable_thinking=False,
                                      tokenize=True, return_dict=True, return_tensors='pt',
                                      padding=True, add_generation_prompt=True)
-    suffix = '<think>\n\n</think>\n\n'
+    if json.loads((Path(base)/'config.json').read_text())['model_type'] == 'qwen2':
+        assert tok.eos_token_id == 151643
+        suffix = '<|im_start|>assistant\n'
+    else:
+        suffix = '<think>\n\n</think>\n\n'
     assert all(s.endswith(suffix) for s in tok.batch_decode(inputs.input_ids))
     print('Nonthinking prompts OK', inputs.input_ids.shape, flush=True)
     return tok, inputs

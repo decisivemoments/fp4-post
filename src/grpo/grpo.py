@@ -917,7 +917,8 @@ def main(script_args, training_args, model_args, dataset_args):
             ids = kwargs.get("input_ids", kwargs.get("inputs", args[0] if args else None))
             assert ids is not None and (not q17 or ids.shape[0] == 64), "Expected 64 sequences per rank"
             tails = trainer.processing_class.batch_decode(ids[:, -16:])
-            assert all(t.endswith("<think>\n\n</think>\n\n") for t in tails), "Expected non-thinking prompts"
+            suffix = "<|im_start|>assistant\n" if model.config.model_type == "qwen2" else "<think>\n\n</think>\n\n"
+            assert all(t.endswith(suffix) for t in tails), "Unexpected rollout prompt suffix"
             model._q17_prompt_checked = True
             print("Q17_PROMPT_OK" if q17 else "NONTHINK_PROMPT_OK", ids.shape, flush=True)
         kwargs.setdefault("use_cache", script_args.generation_use_cache)
