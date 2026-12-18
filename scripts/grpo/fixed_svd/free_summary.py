@@ -7,9 +7,9 @@ from statistics import mean
 import sys
 
 
-def read(root, mode):
+def read(root, mode, arm="D", step=450):
     ids = json.loads((root/'manifest.json').read_text())['panel'][:128]
-    path = root/'paired'/f'450-D-{mode}.jsonl'
+    path = root/'paired'/f'{step}-{arm}-{mode}.jsonl'
     rows = [json.loads(line) for line in path.read_text().splitlines()]
     assert len(set(ids)) == 128
     assert [(x['prompt_id'],x['generation']) for x in rows] == [(i,j) for i in ids for j in range(8)]

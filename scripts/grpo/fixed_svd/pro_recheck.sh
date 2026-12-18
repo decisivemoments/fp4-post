@@ -14,7 +14,9 @@ mkdir -p paired
 worker() {
     local gpu=$1 arm=$2 step=$3 mode used
     export CUDA_VISIBLE_DEVICES=$gpu TRITON_CACHE_DIR="$r/cache-$gpu"
-    for mode in bf16 native rounded; do
+    shift 3
+    for mode in "$@"; do
+        [[ ! -f paired/$step-$arm-$mode.jsonl ]] || continue
         used=$(nvidia-smi -i "$gpu" --query-gpu=memory.used --format=csv,noheader,nounits)
         if ((used>100)); then echo "busy $gpu"; return 1; fi
         echo "$(date -Is) $gpu $arm $step $mode"
@@ -29,13 +31,27 @@ panel.main(Path(root), base, arm, int(step), mode, 16)
 PY
     done
 }
-jobs=()
-for spec in 1:A:450 2:B:450 3:C:450 4:D:450 6:B:1000 7:D:1000; do
-    IFS=: read -r gpu arm step <<< "$spec"
-    worker "$gpu" "$arm" "$step" &
-    jobs+=($!)
+for step in 450 1000; do
+    jobs=()
+    if [[ $step == 450 ]]; then
+        specs=(1:A 2:B 3:C 4:D)
+    else
+        specs=(1:B:rounded 2:B:bf16 3:D:rounded 4:D:bf16)
+    fi
+    for spec in "${specs[@]}"; do
+        IFS=: read -r gpu arm first <<< "$spec"
+        case "$first" in
+            rounded) modes=(rounded) ;;
+            bf16) modes=(bf16 native) ;;
+            *) modes=(bf16 native rounded) ;;
+        esac
+        worker "$gpu" "$arm" "$step" "${modes[@]}" &
+        jobs+=($!)
+    done
+    rc=0
+    for pid in "${jobs[@]}"; do wait "$pid" || rc=1; done
+    if ((rc)); then echo "$(date -Is) failed $step"; exit 1; fi
 done
-rc=0
-for pid in "${jobs[@]}"; do wait "$pid" || rc=1; done
-echo "$(date -Is) exit $rc"
-exit "$rc"
+"$r/.conda-fp4/bin/python" scripts/grpo/fixed_svd/pro_recheck_summary.py >summary.tmp
+mv summary.tmp summary.csv
+echo "$(date -Is) exit 0"
