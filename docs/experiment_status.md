@@ -1,5 +1,7 @@
 # 论文实验状态与排程
 
+12 月 18 日 22:53 上海时间，[110 旧 Math GRPO 缓存核查](math_grpo_cache_1218.md)。1.5B 与 7B Direct、Hadamard、Full 六个归档配置均开量化权重缓存并指向 ZeRO-2。四个历史提交的 CPU 模块探针 14 项复现旧值命中，含 Full 残差 W 和 V。零次训练更新。缺逐步命中证据，三组并列作历史观察。
+
 12 月 18 日 22:44 上海时间，[post3 固定 amax 基线](ppu_fixed_baselines_1218.md)。Direct、Hadamard 原始激活峰值和位置对齐，7a69401 的 CPU 与 PPU 小模型测试通过，17800b1 的 0.6B 两组 prepare.log 通过，1.5B 仅核验模板。基线 0 步。建议两规模做同协议比较，7B 限于规模验证。[7B 双固定 D](math7_base_1218.md) 试跑每卡 8 × 累积 8，已分配峰值 51.57 GiB，312.74 秒。queue.log 确认 22:35:51 正式启动，初始化中，0/1569 步。
 
 12 月 18 日 22:29 上海时间，[110 历史 Math 基线](math_baselines_1218.md)。1.5B、7B Base 的 Direct 与 Hadamard FP4，G8、1024，零次新更新。TensorBoard 351–400 步两法奖励相近，续跑同号分歧，7 月合并评测早于新版训练。建议主表加同协议 BF16、Direct、Hadamard，B/D 单列。创智 post3 7B 双固定 probe-8/run.log 仍在初始化，正式 0/1569 步。
