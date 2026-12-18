@@ -46,3 +46,5 @@ tmux new -ds math7-base "bash $r/code/scripts/grpo/boxed/math7.sh $w $r profiled
 22:12:53 queue.log 显示 112 组，214465 个有效 token。kall.pt 的 SHA-256 为 `7919ab1ba42d8412f7a70cc67c638b41bf7c30ef222c4ec1bdc492e5dcfa19f6`。22:14:01 probe-8/run.log 通过 BOXED_REWARD_OK 并加载四片权重，八卡初始化 W-SVD。probe-8/command.sh 核实每卡 8、累积 8、生成间隔 8、G8、上限 1024、1569 步。正式 0 步，试跑尚未返回峰值。22:14:12 在远端 tmux math7-watch 启动每分钟采样，startup.log 记录时间、队列阶段和各卡 ppu-smi，至首个十步断点或队列退出。最终峰值以 probe-*/train/peak-0 至 peak-7 为准，分别记录已分配、预留和设备总字节。一次通过不能保证后续所有序列长度下都不会超显存。
 
 22:35:51 上海时间，post3 的 probe-8/run.log 完成独立一步，梯度 0.73865，奖励 18.36%，截断 32.42%，耗时 312.74 秒。queue.log 和八份 peak 文件显示最大已分配 51.57 GiB、预留 70.68 GiB。选择每卡 8、累积 8、生成间隔 8。正式训练从 Base 重载，batch-64/command.sh 核实 1569 步，22:44:14 batch-64/run.log 仍在初始化，无 Traceback，正式更新 0。按试跑步耗约 136.3 小时、1090 卡时，不含初始化与存盘，待稳态核对。
+
+2026-12-19 00:00 上海时间，post3 的 batch-64/run.log 完成 12/1569 步，guard.log 于 18 日 23:46:06 确认 checkpoint-10。前 10 步梯度中位数 0.64175，奖励均值 27.03%，截断均值 27.13%，平均步耗 305.92 秒。日志出现两条 Timeout during comparison，之后继续更新，第 12 步梯度 0.54778，奖励 41.60%，截断 25.39%，步耗 378.32 秒。尚不能判断长程稳定性。

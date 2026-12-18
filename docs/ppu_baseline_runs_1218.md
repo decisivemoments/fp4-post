@@ -23,3 +23,14 @@
 ## 23:14:20 首步检查
 
 按上表顺序，已更新 2、1、1、1 步。四组首步梯度范数分别为 0.19261、0.08246、0.06627、0.19947，奖励 0.08789、0.08789、0.04492、0.12500，截断率 47.07%、34.77%、36.91%、42.38%。三组 FP4 各 8 个 rank 打印 FIXED_AMAX_QDQ，BF16 的 use_metis=false，四个 rank 均打印双 EOS 和位置对齐标记。BF16 有 NCCL 拓扑告警，物理卡 4–7 间 topo 显示 ICN1，首步用时 159.66 秒。首步仅验证启动。
+
+## 23:56 调整任务
+
+Math Direct、Hadamard 各保留第 20 步，两组暂停。[test 换组记录](ppu_math15_base_1218.md)包括 Hadamard 恢复失败的诊断。kvcache4 用独立目录 kvcache4-q06-direct，不复用旧 Math 输出。17800b1 源码快照，Qwen3-0.6B FP4 Direct + Fixed Amax，原始峰值，关闭 W-SVD 和 Hadamard。配置与 post1 相同，仅旋转开关和运行目录不同。8 × 32 × 累积 2，每步 512 条、1569 步，非思考双 EOS，position IDs 对齐。复用上文 0.6B 的校准，SHA256 为 `e7f9c62aa6bc606d858766fd9fefbe42da2d07c5379bb0847843cfbbb8232f1f`。23:56:03 预检完成，23:56:33 开始训练。d 为该实验目录绝对路径，b 为 outputs/grpo/ppu-deepmath-boxed-1216 绝对路径。
+
+```bash
+tmux new -ds q06-prepare "bash $d/code/scripts/grpo/boxed/fixed_baseline.sh $w direct Qwen3-0.6B $b/cal-0.6 32 prepare >$d/prepare.log 2>&1"
+tmux new -ds q06-direct "bash $d/code/scripts/grpo/boxed/fixed_baseline.sh $w direct Qwen3-0.6B $b/cal-0.6 32 run >$d/queue.log 2>&1"
+```
+
+2026-12-19 00:00 上海时间，kvcache4 的 batch-64/run.log 八个 rank 均有 FIXED_AMAX_QDQ Direct、双 EOS、NONTHINK_PROMPT_OK 和 POSITION_ALIGNED。第 1 步梯度 0.15791，奖励 6.64%，截断 63.48%，用时 107.64 秒。post1 已完成 23 步。
