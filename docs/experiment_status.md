@@ -1,5 +1,7 @@
 # 论文实验状态与排程
 
+12 月 18 日 22:29 上海时间，[110 历史 Math 基线](math_baselines_1218.md)。1.5B、7B Base 的 Direct 与 Hadamard FP4，G8、1024，零次新更新。TensorBoard 351–400 步两法奖励相近，续跑同号分歧，7 月合并评测早于新版训练。建议主表加同协议 BF16、Direct、Hadamard，B/D 单列。创智 post3 7B 双固定 probe-8/run.log 仍在初始化，正式 0/1569 步。
+
 12 月 18 日 22:14 上海时间，[创智 post3 Math-7B Base 双固定](math7_base_1218.md)。旧 0.6B D 默认组停在 1277，保留断点 1270。新版 post2 末窗梯度 0.456、截断 3.26%（588 步）。7B 原始 Base 无 QAD，W-SVD rank 64、固定全通道 mean 和中心化 amax，模拟 QDQ，线性 1e-6。queue.log 确认 112 组校准完成，c8bf0dc 的 probe-8/run.log 显示八卡正在初始化，正式 0/1569 步，固定每步 64 题 × 8 条，最长 1024。与历史 Full 分开报告。
 
 12 月 18 日 21:41–21:44 上海时间，[110 归档复核](math_full_audit_1218.md)。Qwen2.5-Math Base 历史 Full 配置指向 Top-100 KL 自蒸馏后权重，W-SVD rank 64 加均值处理。1.5B 单事件 1–1529 首步奖励 7.81%，7B 四条从头长事件首步 18.36%–19.14%。证据为模型配置、原始 TensorBoard 和[逐事件分窗](results/math_full_windows_1218.csv)。旧 Full 未确认双固定，零次新更新。
