@@ -1,0 +1,7 @@
+panel,n,closed,nonempty,final_hit,ended_final_hit,ended_final_hit_with_open
+1000-B-native,1024,993,718,312,270,270
+1000-D-native,1024,0,0,0,0,0
+450-A-native,1024,168,167,96,95,95
+450-B-native,1024,1002,880,374,362,359
+450-C-native,1024,620,620,290,282,277
+450-D-native,1024,747,2,1,1,1
