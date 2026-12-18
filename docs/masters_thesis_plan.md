@@ -1,5 +1,7 @@
 # NVFP4 强化学习后训练硕士论文研究计划
 
+12 月 18 日 09:28:42 上海时间，[五组 PPU 交接](handoff_2026-12-18.md)。Qwen3-0.6B 固定全通道均值和中心化 amax，线性 1e-6。各组 batch-64/run.log 与 guard.log 确认新版 post2 W-SVD 非思考双 EOS 到 355，断点 350，末 20 步梯度中位数 0.416，奖励 33.70%，截断 16.94%。旧 W-SVD 的 test、post3 到 1008、1000，post3 末窗梯度 142.754，截断 84.22%。旧 Direct 的 post1、kvcache4 到 1027、1024。旧四组均已存 1000。未改排程。
+
 12 月 17 日 15:59:06 上海时间，[post2 换组与预检](q06_aligned_1217.md#post2-接替-17b)。1.7B 旧组已停在 555，保留 retained-550/checkpoint-550。新版 0.6B W-SVD rank 64 固定均值和中心化 amax，非思考双 EOS，04845dc，沿用 test 的 1569 步计划。ppu-q06-aligned-post2-1217-1/smoke.log 通过，batch-64/run.log 确认 2 步，梯度 0.332、0.431。继续运行，尚无长期结论。
 
 12 月 17 日 15:35 上海时间，[kvcache5 联合对齐](q06_aligned_1217.md)。0.6B W-SVD rank 64 固定均值与 amax，非思考双 EOS，沿用 test 的 1569 步计划。292d5d3 单卡 smoke.log 通过。编号 2 的 batch-64/run.log 显示 rank 1 设备不可用，0 步退出。独立检查只有 1 号卡报错，容器没有重置权限。其余五组进度与时间估算见记录。
