@@ -1,5 +1,7 @@
 # 论文实验状态与排程
 
+12 月 19 日 00:05 上海时间，[Pro 6000 双模板 P0](q06_p0_1218.md#八卡评测结果)完成。Qwen3-0.6B 原始模型、A/B/C/D 450、B/D 1000，零更新。52 个任务、69,732 条回答。Native 非思考 MATH-500 最终答对且停止 B1000 32.0%、D1000 39.2%，DeepMath 32.81%、32.96%。默认思考 D1000 未生成非空闭合后答案。
+
 12 月 19 日 00:00 上海时间，[test Math-1.5B Base 双固定](ppu_math15_base_1218.md)与 [kvcache4 Qwen3-0.6B Direct + Fixed Amax](ppu_baseline_runs_1218.md)各完成 1/1569 步，每组 8 个 rank 均有 POSITION_ALIGNED。旧 Math Direct、Hadamard 各停在 20 步，后者迁移加载受限。post1 0.6B Hadamard 23 步，[post3 Math-7B Base 双固定](math7_base_1218.md)12 步，断点 10。
 
 12 月 18 日 23:14 上海时间，[PPU 四组基线](ppu_baseline_runs_1218.md)已完成首次更新。FP4 固定 amax 三组为 post1 0.6B Hadamard 2 步、test Math-1.5B Hadamard 1 步、kvcache4 Math-1.5B Direct 1 步。kvcache3 0.6B BF16 非思考双 EOS 四卡 × 32 × 累积 4，已完成 1 步。均为 boxed-v1、每步 64 题、目标 1569 步。历史 Math Full 单列。
