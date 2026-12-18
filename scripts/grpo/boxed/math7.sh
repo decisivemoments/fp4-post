@@ -57,19 +57,23 @@ args+=['--metis_aligned_forward','true','--metis_aligned_backward','true']
 Path('command.sh').write_text(shlex.join(args)+'\n')
 PY
 if [[ ${3:-} == prepare ]]; then echo PREPARED; exit 0; fi
-[[ ${3:-} == run && ! -e cal/kall.pt ]]
+[[ ${3:-} =~ ^(run|profiled)$ && ! -e cal/kall.pt ]]
 ppu-smi >devices.log
 grep 'No running processes found' devices.log
-pids=()
-for i in {0..7}; do
-    CUDA_VISIBLE_DEVICES=$i "$python" -u "$cal" cal "$model" "$i" >"cal/$i.log" 2>&1 &
-    pids+=("$!")
-done
-failed=0
-for pid in "${pids[@]}"; do wait "$pid" || failed=1; echo "$(date -Is) calibration worker $pid finished"; done
-[[ $failed == 0 ]]
+if [[ $3 == run ]]; then
+    pids=()
+    for i in {0..7}; do
+        CUDA_VISIBLE_DEVICES=$i "$python" -u "$cal" cal "$model" "$i" >"cal/$i.log" 2>&1 &
+        pids+=("$!")
+    done
+    failed=0
+    for pid in "${pids[@]}"; do wait "$pid" || failed=1; echo "$(date -Is) calibration worker $pid finished"; done
+    [[ $failed == 0 ]]
+fi
 "$python" -u "$cal" cal "$model" merge
 cp cal/{kall.pt,manifest.json} .
+unset MATH7_BATCH_PROBE
+"$python" -u "$code/scripts/grpo/boxed/math7_probe.py" "$w/fp4-post"
 find code -type f ! -name '*.pyc' -print0 | sort -z | xargs -0 sha256sum >inputs.sha256
 sha256sum kall.pt manifest.json original.sh command.sh commit >>inputs.sha256
 sha256sum -c inputs.sha256 >checked.log

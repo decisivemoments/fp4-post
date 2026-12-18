@@ -1063,7 +1063,27 @@ def main(script_args, training_args, model_args, dataset_args):
         from q17_checkpoint import Q17State
         q17_state = Q17State(trainer, Path(q17), resume_checkpoint)
         trainer.add_callback(q17_state)
+    probe = os.environ.get("MATH7_BATCH_PROBE") == "1"
+    if probe:
+        if resume_checkpoint or not Path(training_args.output_dir).parent.name.startswith("probe-"):
+            raise ValueError("Batch probes require an isolated fresh output directory")
+
+        class Probe(TrainerCallback):
+            def on_step_end(self, args, state, control, **kwargs):
+                control.should_training_stop = True
+                control.should_save = False
+
+        trainer.add_callback(Probe())
     trainer.train(resume_from_checkpoint=resume_checkpoint)
+    if probe:
+        assert trainer.state.global_step == 1 and trainer.state.max_steps == 1569
+        torch.cuda.synchronize()
+        device = torch.cuda.current_device()
+        stats = [torch.cuda.max_memory_allocated(), torch.cuda.max_memory_reserved(),
+                 torch.cuda.get_device_properties(device).total_memory]
+        Path(training_args.output_dir, f"peak-{training_args.process_index}").write_text(" ".join(map(str, stats)))
+        print("PROBE_STEP_OK", training_args.process_index, stats, flush=True)
+        return
     if q17 and q17_state.pause:
         return
 
