@@ -32,8 +32,18 @@ def signature(checkpoint: Path, step: int, ranks: int):
         state = json.loads(files[0].read_text())
         if state.get("global_step") != step or files[1].read_text().strip() != f"global_step{step}":
             return None
+        index = checkpoint / "model.safetensors.index.json"
+        if index.exists():
+            weights = json.loads(index.read_text())["weight_map"]
+            shards = sorted(set(weights.values()))
+            if not shards or any(not re.fullmatch(r"model-\d{5}-of-\d{5}\.safetensors", x) for x in shards):
+                return None
+            if shards != [f"model-{i:05d}-of-{len(shards):05d}.safetensors" for i in range(1, len(shards)+1)]:
+                return None
+            files.remove(checkpoint / "model.safetensors")
+            files.extend([index, *(checkpoint / name for name in shards)])
         stats = [file.stat() for file in files]
-    except (OSError, ValueError):
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
         return None
     if all(stat.st_size > 0 for stat in stats):
         return tuple((stat.st_size, stat.st_mtime_ns) for stat in stats)
