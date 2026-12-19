@@ -71,3 +71,14 @@ patch('src/grpo/observe.py', [
             print(f"POSITION_OK rank={self.rank} step={step} batches={self.checked}", flush=True)
         sizes = torch.cat'''),
 ])
+patch('src/grpo/grpo.py', [
+    ('    if script_args.print_args:', '''    training_args.chat_template_kwargs = {"enable_thinking": False}
+    if script_args.print_args:'''),
+    ('        was_gradient_checkpointing =', r'''        prompts = kwargs["input_ids"]
+        assert prompts.shape[0] == 64
+        suffix = trainer.processing_class.batch_decode(prompts[:, -10:])
+        assert all(s.endswith("<think>\n\n</think>\n\n") for s in suffix)
+        if trainer.state.global_step < 3:
+            print(f"NONTHINKING_OK rank={training_args.process_index} step={trainer.state.global_step} rows=64", flush=True)
+        was_gradient_checkpointing ='''),
+])

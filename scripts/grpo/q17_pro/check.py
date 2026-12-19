@@ -18,6 +18,7 @@ def check(root, arm, folder, micro):
     digest = hashlib.sha256((root/'kall.pt').read_bytes()).hexdigest()
     assert log.count(f'Fixed svd={arm=="D"} recipe=meanall projections=196 groups=112 profile_sha256={digest}') == 4
     args = json.loads((train/'training_arguments.json').read_text())
+    assert args['chat_template_kwargs'] == {'enable_thinking': False}
     assert args['max_steps'] == (1000 if folder == 'main' else 3)
     assert args['learning_rate'] == 1e-6 and args['lr_scheduler_type'] == 'constant'
     assert args['gradient_accumulation_steps'] == args['steps_per_generation'] == 64//micro
@@ -29,6 +30,7 @@ def check(root, arm, folder, micro):
     count = 0
     for rank in range(4):
         for step in range(1,4):
+            assert f'NONTHINKING_OK rank={rank} step={step-1} rows=64' in log
             assert f'POSITION_OK rank={rank} step={step} batches={64//micro}' in log
             assert (train/f'activation_stats/step-{step:03d}-rank{rank}.pt').stat().st_size > 0
         records = rows(train/f'same-weight-logprobs-rank{rank}.jsonl')[:6]
