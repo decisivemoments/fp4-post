@@ -55,3 +55,19 @@ patch('scripts/grpo/run_native_fixed_study.sh', [
 patch('scripts/grpo/run_native_small_fast.sh', [
     ('399,449 GRPO_SEED', '399,449,499,549,599,649,699,749,799,849,899,949,999 GRPO_SEED'),
 ])
+patch('src/grpo/observe.py', [
+    ('        original = trainer.compute_loss', '''        def check_positions(module, args, kwargs):
+            if self.enabled and trainer.state.global_step < 3:
+                mask = self.mask
+                expected = (mask.long().cumsum(-1)-1).masked_fill(~mask, 1)
+                assert torch.equal(kwargs["position_ids"], expected)
+                self.checked += 1
+        trainer.model.model.register_forward_pre_hook(check_positions, with_kwargs=True)
+        original = trainer.compute_loss'''),
+    ('        self.prompts = []', '''        self.checked = 0
+        self.prompts = []'''),
+    ('        sizes = torch.cat', '''        if step <= 3:
+            assert self.checked == self.parts
+            print(f"POSITION_OK rank={self.rank} step={step} batches={self.checked}", flush=True)
+        sizes = torch.cat'''),
+])
