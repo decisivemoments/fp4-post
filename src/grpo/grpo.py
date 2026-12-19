@@ -262,16 +262,23 @@ def install_fixed_amax_qdq(model, path):
 
 
 def install_fixed_qdq_svd(model, path, *, cache_scale=False, aligned_backward=False, aligned_forward=False):
-    """Use the same Qwen3-0.6B kall.pt groups as the native factorial D arm."""
+    return install_centered_qdq(model, path, split=True, cache_scale=cache_scale,
+                                aligned_backward=aligned_backward, aligned_forward=aligned_forward)
+
+
+def install_centered_qdq(model, path, *, split, aligned_backward, aligned_forward, cache_scale=False):
+    """Install identical fixed mean and centered peak for split and direct weights."""
+    if not split and not aligned_forward:
+        raise ValueError("Mean-only requires aligned forward and backward")
     if aligned_forward and (not aligned_backward or cache_scale):
         raise ValueError("Aligned forward requires aligned backward and no legacy cached QDQ scale")
     profile = torch.load(path, map_location="cpu", weights_only=True)
     seen = set()
     targets = [(n, m) for n, m in model.named_modules() if isinstance(m, BitLinear)]
     for name, layer in targets:
-        if (not layer.is_svd_quant or layer.s.numel() != 64 or layer.vlinear.native_fp4
+        if (layer.is_svd_quant != split or (split and (layer.s.numel() != 64 or layer.vlinear.native_fp4))
                 or layer.warmup_linear.native_fp4 or layer.native_moving_mean_width):
-            raise ValueError(f"Expected split rank-64 QDQ without moving mean: {name}")
+            raise ValueError(f"Expected split={split} centered QDQ without moving mean: {name}")
         key = _activation_profile_key(name)
         mean, _, peak = profile[key]
         mean, peak = mean.to(layer.compute_dtype), peak.to(layer.compute_dtype)
@@ -280,7 +287,9 @@ def install_fixed_qdq_svd(model, path, *, cache_scale=False, aligned_backward=Fa
             raise ValueError(f"Invalid full-channel calibration for {name}")
         device = layer.warmup_linear.weight.device
         layer.aligned_backward = aligned_backward
-        layer.aligned_forward = layer.vlinear.aligned_forward = layer.warmup_linear.aligned_forward = aligned_forward
+        layer.aligned_forward = layer.warmup_linear.aligned_forward = aligned_forward
+        if split:
+            layer.vlinear.aligned_forward = aligned_forward
         layer.qdq_center = mean.to(device)
         layer.qdq_peak = peak.reshape(()).to(device)
         layer.qdq_scalar_unit = None
@@ -289,7 +298,8 @@ def install_fixed_qdq_svd(model, path, *, cache_scale=False, aligned_backward=Fa
         seen.add(key)
     if len(targets) != 196 or len(seen) != 112 or seen != set(profile):
         raise ValueError("Expected all 196 projections and exactly 112 shared calibration groups")
-    print(f"Fixed QDQ W-SVD rank=64 mean=all amax=centered projections={len(targets)} "
+    label = "W-SVD rank=64" if split else "Direct"
+    print(f"Fixed QDQ {label} mean=all amax=centered projections={len(targets)} "
           f"groups={len(seen)} sha256={sha256(Path(path).read_bytes()).hexdigest()}", flush=True)
 
 
@@ -547,7 +557,7 @@ class GRPOScriptArguments(ScriptArguments):
     metis_native_fixed_mode: str = field(
         default="direct",
         metadata={"choices": ["direct", "fixed", "fixed_mean_bias16", "dynamic_local_mean_16",
-                              "moving_mean_16", "moving_mean_64_w_svd", "fixed_all_w_svd_qdq", "fixed_amax_qdq"]},
+                              "moving_mean_16", "moving_mean_64_w_svd", "fixed_all_w_svd_qdq", "fixed_mean_qdq", "fixed_amax_qdq"]},
     )
     metis_native_calibration: str | None = field(
         default=None,
@@ -834,22 +844,26 @@ def main(script_args, training_args, model_args, dataset_args):
     fixed_mode = native_mode in ("fixed", "fixed_mean_bias16")
     native_moving_width = {"moving_mean_16": 16, "moving_mean_64_w_svd": 64}.get(native_mode, 0)
     fixed_qdq = native_mode == "fixed_all_w_svd_qdq"
+    mean_only = native_mode == "fixed_mean_qdq"
+    if mean_only and (not script_args.metis_aligned_forward or script_args.metis_compile_qdq
+                      or script_args.metis_merge_rollout_weights):
+        raise ValueError("Mean-only requires aligned, eager, unmerged QDQ")
     raw_qdq = native_mode == "fixed_amax_qdq"
     if raw_qdq and (script_args.metis_native_fp4 or not script_args.metis_native_calibration
                     or script_args.metis_compile_qdq or script_args.metis_merge_rollout_weights):
         raise ValueError("fixed_amax_qdq requires eager unsplit QDQ and a raw kall.pt profile")
     if script_args.metis_aligned_forward and not script_args.metis_aligned_backward:
         raise ValueError("Enable aligned backward with aligned forward")
-    if script_args.metis_aligned_backward and not fixed_qdq:
-        raise ValueError("Aligned backward requires fixed_all_w_svd_qdq")
+    if script_args.metis_aligned_backward and not (fixed_qdq or mean_only):
+        raise ValueError("Aligned backward requires centered fixed QDQ")
     if script_args.metis_cache_fixed_qdq_scale and not fixed_qdq:
         raise ValueError("Cached QDQ scale requires fixed_all_w_svd_qdq")
     svd_mode = native_mode == "moving_mean_64_w_svd" or fixed_qdq
-    if fixed_qdq and (script_args.metis_native_fp4 or script_args.metis_enable_nv_recipe
+    if (fixed_qdq or mean_only) and (script_args.metis_native_fp4 or script_args.metis_enable_nv_recipe
                       or not script_args.metis_native_calibration):
-        raise ValueError("Fixed QDQ W-SVD requires kall.pt and non-native QDQ without Hadamard.")
+        raise ValueError("Fixed centered QDQ requires kall.pt and non-native QDQ without Hadamard.")
     if native_mode != "direct":
-        if not script_args.use_metis or (not script_args.metis_native_fp4 and not (svd_mode or raw_qdq)):
+        if not script_args.use_metis or (not script_args.metis_native_fp4 and not (svd_mode or raw_qdq or mean_only)):
             raise ValueError("This calibration mode requires Metis with native FP4 or supported fixed QDQ.")
         if fixed_mode and not script_args.metis_native_calibration:
             raise ValueError("Fixed NVFP4 requires a calibration file.")
@@ -908,8 +922,8 @@ def main(script_args, training_args, model_args, dataset_args):
         if raw_qdq:
             install_fixed_amax_qdq(model, script_args.metis_native_calibration)
             print("FIXED_AMAX_QDQ", "Hadamard" if script_args.metis_enable_nv_recipe else "Direct", flush=True)
-        if fixed_qdq:
-            install_fixed_qdq_svd(model, script_args.metis_native_calibration,
+        if fixed_qdq or mean_only:
+            install_centered_qdq(model, script_args.metis_native_calibration, split=fixed_qdq,
                                   cache_scale=script_args.metis_cache_fixed_qdq_scale,
                                   aligned_backward=script_args.metis_aligned_backward,
                                   aligned_forward=script_args.metis_aligned_forward)

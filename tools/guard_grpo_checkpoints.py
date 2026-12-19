@@ -54,7 +54,7 @@ def log(message: str):
     print(f"{datetime.now().astimezone().isoformat(timespec='seconds')} {message}", flush=True)
 
 
-def guard(output: Path, ranks: int, final_step: int, interval: float):
+def guard(output: Path, ranks: int, final_step: int, interval: float, keep=()):
     previous = {}
     last_reported_step = None
     while True:
@@ -77,7 +77,7 @@ def guard(output: Path, ranks: int, final_step: int, interval: float):
                 last_reported_step = newest
             cleanup_failed = False
             for step in sorted(complete):
-                if step < newest and step % 10 == 0 and step % 100 != 0:
+                if step not in keep and step < newest and step % 10 == 0 and step % 100 != 0:
                     path = checkpoints[step]
                     retired = output / f".retired-{path.name}"
                     try:
@@ -104,13 +104,14 @@ def main():
     parser.add_argument("--ranks", required=True, type=int)
     parser.add_argument("--final-step", required=True, type=int)
     parser.add_argument("--interval", type=float, default=30)
+    parser.add_argument("--keep-step", type=int, action="append", default=[])
     args = parser.parse_args()
-    if min(args.ranks, args.final_step, args.interval) <= 0:
+    if min(args.ranks, args.final_step, args.interval, *args.keep_step) <= 0:
         parser.error("ranks, final step and interval must be positive")
     with (args.output / ".checkpoint-guard.lock").open("a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         log(f"watching {args.output}, {args.ranks} ranks, interval {args.interval:g}s")
-        guard(args.output, args.ranks, args.final_step, args.interval)
+        guard(args.output, args.ranks, args.final_step, args.interval, args.keep_step)
 
 
 if __name__ == "__main__":

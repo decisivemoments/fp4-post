@@ -852,6 +852,15 @@ class BitLinear(nn.Module):
         if self.qdq_peak is not None:
             residual = x.detach().to(self.compute_dtype) - self.qdq_center
             if getattr(self, "aligned_forward", False):
+                # Each chunk gets the same calibration anchor and complete 1x16 blocks.
+                if residual.numel() > 33554432:
+                    flat = residual.flatten(0, -2)
+                    out = torch.empty_like(flat)
+                    for begin in range(0, flat.size(0), 1024):
+                        part = flat[begin:begin+1024]
+                        chunk = condition_fp4_input(part, self.qdq_peak)
+                        out[begin:begin+1024].copy_(operand(chunk, False)[0][:-1])
+                    return out.view_as(residual)
                 anchored = condition_fp4_input(residual.flatten(0, -2), self.qdq_peak)
                 return operand(anchored, False)[0][:-1].view_as(residual)
             if self.qdq_scalar_unit is not None:
@@ -867,6 +876,18 @@ class BitLinear(nn.Module):
             mean = self._native_sparse_mean(x.reshape(-1, x.shape[-1]), self.native_moving_mean_width)
             return LinearLowbitFunction.quantize_input(x - mean) + mean
         return LinearLowbitFunction.quantize_input(x, mean_cache=mean_cache, cache_key=cache_key)
+
+    def _aligned_args(self, shared_input):
+        # Share one stochastic X.T across V/W and sibling projections.
+        group = self.activation_group
+        cache = None if group is None else group.get("aligned_cache")
+        if cache is None or cache[0]() is not shared_input or cache[1]() is None:
+            transpose_cache = TransposeCache()
+            if group is not None:
+                group["aligned_cache"] = (weakref.ref(shared_input), weakref.ref(transpose_cache))
+        else:
+            transpose_cache = cache[1]()
+        return self.qdq_center, self.qdq_peak, transpose_cache
 
     def _get_shared_quantized_input(self, x: torch.Tensor) -> torch.Tensor:
         group = getattr(self, "activation_group", None)
@@ -1002,16 +1023,7 @@ class BitLinear(nn.Module):
             if share_activation:
                 shared_input = self._get_shared_quantized_input(x)
                 if getattr(self, "aligned_backward", False) and (torch.is_grad_enabled() or getattr(self.vlinear, "aligned_forward", False)):
-                    # Share one stochastic X.T across V/W and sibling projections.
-                    group = self.activation_group
-                    cache = None if group is None else group.get("aligned_cache")
-                    if cache is None or cache[0]() is not shared_input or cache[1]() is None:
-                        transpose_cache = TransposeCache()
-                        if group is not None:
-                            group["aligned_cache"] = (weakref.ref(shared_input), weakref.ref(transpose_cache))
-                    else:
-                        transpose_cache = cache[1]()
-                    args = (self.qdq_center, self.qdq_peak, transpose_cache)
+                    args = self._aligned_args(shared_input)
                     low = self.vlinear(x, quantized_input=shared_input, aligned=args)
                     main = self.warmup_linear(x, quantized_input=shared_input, aligned=args)
                     return self.ulinear(self.s * low) + main
@@ -1040,6 +1052,10 @@ class BitLinear(nn.Module):
             
             
         elif self.qdq_peak is not None:
+            if getattr(self, "aligned_forward", False):
+                shared_input = self._get_shared_quantized_input(x)
+                return self.warmup_linear(x, quantized_input=shared_input,
+                                          aligned=self._aligned_args(shared_input))
             # Both full forward and token decode consume the same fixed X scale.
             # Pass the clamp through the STE input so saturated dX is zero.
             shared_input = self._get_shared_quantized_input(x)

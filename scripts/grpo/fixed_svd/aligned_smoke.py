@@ -1,4 +1,4 @@
-"""Exercise the aligned PPU D arm on the actual Qwen weights before launching GRPO."""
+"""Exercise the aligned PPU centered arms on the actual Qwen weights before launching GRPO."""
 import sys
 from pathlib import Path
 
@@ -10,7 +10,7 @@ from boxed_guard import check_reward
 from grpo import custom_accuracy_reward, refresh_metis_weight_versions
 from Metis.Metis.native_fp4 import condition_fp4_input
 
-from grpo import MetisArgs, replace_model_with_metis, install_fixed_qdq_svd
+from grpo import MetisArgs, replace_model_with_metis, install_centered_qdq
 from Metis.Metis.bitlinear import BitLinear
 from rollout_cuda_graph import generate_with_cuda_graph
 
@@ -43,28 +43,49 @@ def check_dual_generation(model):
     print("PASS mixed EOS, left pad, logprob lengths, max length",flush=True)
 
 
-def main(model_path, calibration):
+def main(model_path, calibration, mode="svd"):
+    assert mode in ("svd","mean-only")
+    split = mode=="svd"
     torch.manual_seed(42)
-    print("Loading original weights and splitting projections", flush=True)
+    print("Loading original weights", flush=True)
     model = AutoModelForCausalLM.from_pretrained(
         model_path, local_files_only=True, torch_dtype=torch.bfloat16, attn_implementation="sdpa"
     )
-    args = MetisArgs(enable_forward_svd=True, forward_svd_rank=64,
+    args = MetisArgs(enable_forward_svd=split, forward_svd_rank=64,
                      enable_activation_svd=False, enable_backward_svd=False, cache_quantized_weight=True, te_backward_sr=True)
     model = replace_model_with_metis(model, args).to(device="cuda", dtype=torch.bfloat16)
-    install_fixed_qdq_svd(model, Path(calibration), aligned_backward=True, aligned_forward=True)
+    install_centered_qdq(model, Path(calibration), split=split, aligned_backward=True, aligned_forward=True)
     layers = [m for m in model.modules() if isinstance(m, BitLinear)]
     layer = layers[0]
     mu, peak = layer.qdq_center, layer.qdq_peak
     x = (torch.randn(2, 16, mu.numel(), device="cuda") * 0.05 * peak).bfloat16() + mu
     check_reward(custom_accuracy_reward)
     tokenizer = AutoTokenizer.from_pretrained(model_path)
-    check_tokens(tokenizer)
-    for stop in STOPS:
-        assert first_completion([7,stop,9]) == [7,stop]
-    prompt = tokenizer.apply_chat_template([dict(role="user",content="2+2?")],
-            enable_thinking=False, tokenize=False, add_generation_prompt=True)
-    assert prompt.endswith("<think>\n\n</think>\n\n")
+    if not split:
+        from Metis.Metis.bitlinear import operand
+        assert tokenizer.eos_token_id == 151643 and len(layers)==196
+        assert all(not m.is_svd_quant and m.vlinear is None and m.ulinear is None for m in layers)
+        with torch.no_grad():
+            down = model.model.layers[0].mlp.down_proj
+            for m in (layer, down):
+                width = m.qdq_center.numel()
+                data = torch.randn(33554432//width+17,width,device="cuda",dtype=torch.bfloat16)
+                ref = operand(condition_fp4_input(data-m.qdq_center,m.qdq_peak),False)[0][:-1]
+                assert torch.equal(ref,m._quantize_shared_activation(data,None,None))
+                print("CHUNK_EQUAL",data.shape,flush=True)
+            del data,ref
+            torch.cuda.reset_peak_memory_stats()
+            out = down(torch.randn(64,1280,18944,dtype=torch.bfloat16,device="cuda"))
+            assert torch.isfinite(out).all()
+            print("LONG_DOWN_OK",out.shape,torch.cuda.max_memory_allocated(),flush=True)
+            del out
+    else:
+        check_tokens(tokenizer)
+        for stop in STOPS:
+            assert first_completion([7,stop,9]) == [7,stop]
+        prompt = tokenizer.apply_chat_template([dict(role="user",content="2+2?")],
+                enable_thinking=False, tokenize=False, add_generation_prompt=True)
+        assert prompt.endswith("<think>\n\n</think>\n\n")
     x[0, 0, :2] = mu[:2] + peak * torch.tensor([2., -2.], device="cuda")
     x.requires_grad_()
 
@@ -76,7 +97,11 @@ def main(model_path, calibration):
             b,h,d = emulate(linear.weight,"sa")
             main = ((a[:-1] @ b.T).float()*(g*h)).bfloat16()
             return (main.float()+d @ mu.float()).bfloat16().view(2,16,-1)
-        return mul(layer.warmup_linear)+layer.ulinear(layer.s*mul(layer.vlinear))
+        main = mul(layer.warmup_linear)
+        if not split:
+            bias = layer.warmup_linear.bias
+            return main if bias is None else main+bias
+        return main+layer.ulinear(layer.s*mul(layer.vlinear))
 
     expected = reference()
     with torch.no_grad():
@@ -102,7 +127,8 @@ def main(model_path, calibration):
     mask[0,:7] = 0
     expected_pos = (mask.cumsum(-1)-1).masked_fill(mask.eq(0),1)
     model.eval()
-    check_dual_generation(model)
+    if split:
+        check_dual_generation(model)
     model.register_forward_pre_hook(align_positions,with_kwargs=True)
     observed = []
     def record(module,args,kwargs):
@@ -113,7 +139,7 @@ def main(model_path, calibration):
     with torch.no_grad():
         out = generate_with_cuda_graph(
             model, model.generate, input_ids=ids, attention_mask=mask,
-            graph_stats=stats, eos_token_id=list(STOPS), do_sample=False, min_new_tokens=5, max_new_tokens=5, use_cache=True,
+            graph_stats=stats, eos_token_id=list(STOPS) if split else 151643, do_sample=False, min_new_tokens=5, max_new_tokens=5, use_cache=True,
         )
     assert stats["replays"] >= 4 and out.shape == (2, 21)
     print("PASS graph", stats, flush=True)
@@ -127,7 +153,8 @@ def main(model_path, calibration):
     print("PASS prefill, decode, train positions",flush=True)
     assert torch.isfinite(loss)
     loss.backward()
-    for name in ("s", "ulinear.weight", "vlinear.weight", "warmup_linear.weight"):
+    names = ("s", "ulinear.weight", "vlinear.weight") if split else ()
+    for name in (*names,"warmup_linear.weight"):
         norms = torch.stack([m.get_parameter(name).grad.float().norm() for m in layers])
         assert torch.isfinite(norms).all() and norms.min() > 0, name
         print("PASS", name, len(norms), norms.min().item(), norms.max().item(), flush=True)
