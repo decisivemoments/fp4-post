@@ -1,4 +1,4 @@
-"""Recompute the factorial panel with Qwen3-1.7B, default thinking template."""
+"""Recompute the factorial panel with Qwen3-1.7B, non-thinking template."""
 import json
 import random
 import sys
@@ -19,7 +19,9 @@ def calibrate(root, base):
     tok = AutoTokenizer.from_pretrained(base, padding_side='left', local_files_only=True)
     inputs = tok.apply_chat_template([data['prompt'][i].as_py() for i in ids], tokenize=True,
                                      return_dict=True, return_tensors='pt', padding=True,
-                                     add_generation_prompt=True).to('cuda')
+                                     enable_thinking=False, add_generation_prompt=True).to('cuda')
+    assert all(s.endswith("<think>\n\n</think>\n\n") for s in tok.batch_decode(inputs.input_ids))
+    print("NONTHINKING_OK", len(ids), flush=True)
     print('panel', inputs.input_ids.shape, flush=True)
     model = AutoModelForCausalLM.from_pretrained(base, local_files_only=True, torch_dtype=torch.bfloat16,
                                                 attn_implementation='sdpa').cuda().eval()

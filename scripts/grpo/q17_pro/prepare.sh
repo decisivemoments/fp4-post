@@ -5,7 +5,7 @@ test ! -e "$d/code"
 cp -a "$src"/{code,manifest.json,checkpoint-guard.py} "$d/"
 cp "$src/commit" "$d/factorial.commit"
 cd "$d/code"
-export CUDA_VISIBLE_DEVICES=2 PYTHONPATH="$PWD/src/grpo" OMP_NUM_THREADS=4
+export CUDA_VISIBLE_DEVICES=4 PYTHONPATH="$PWD/src/grpo" OMP_NUM_THREADS=4
 export PYTORCH_ALLOC_CONF=expandable_segments:True
 date -Is
 .conda-fp4/bin/python -u "$d/calibrate.py" "$d" /cfs/users/zhangjunyi/fp4-post-models/Qwen3-1.7B
