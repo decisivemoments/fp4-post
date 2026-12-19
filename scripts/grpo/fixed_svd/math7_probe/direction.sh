@@ -32,6 +32,12 @@ sha256sum -c probe.sha256
 echo 6e02259aea225ff165e0bb5b06dde96460ed6cd81d5bab4d920ea4146b78cba6 "$PANEL/probe/probe.py" | sha256sum -c -
 (cd "$PANEL"; sha256sum -c panel.sha256)
 CUDA_VISIBLE_DEVICES="" "$py" -u probe/hidden.py check
+worker=direction.py
+if [[ ${3:-} == ste ]]; then
+    [[ $2 == 7 ]]
+    worker=forward_ste.py
+    CUDA_VISIBLE_DEVICES="" "$py" -u probe/forward_ste.py check
+fi
 cards=(0 2 3)
 for i in "${cards[@]}"; do
     ppu-smi | awk -v card="$i" '/MiB / {if (i++==card && $9=="1MiB" && $13=="0%") ok=1} END {exit !ok}'
@@ -39,10 +45,14 @@ done
 pids=()
 for rank in 0 1 2; do
     echo "$(date -Is) rank=$rank device=${cards[$rank]}"
-    CUDA_VISIBLE_DEVICES=${cards[$rank]} TRITON_CACHE_DIR=$(mktemp -d /tmp/h7.XXXXXXXX) "$py" -u probe/direction.py "$rank" >"worker-$rank.log" 2>&1 &
+    CUDA_VISIBLE_DEVICES=${cards[$rank]} TRITON_CACHE_DIR=$(mktemp -d /tmp/h7.XXXXXXXX) "$py" -u "probe/$worker" "$rank" >"worker-$rank.log" 2>&1 &
     pids+=("$!")
 done
 failed=0
 for pid in "${pids[@]}"; do wait "$pid" || failed=1; done
 [[ $failed == 0 ]]
-echo "$(date -Is) DIRECTION_OK $((count*2))"
+if [[ $worker == forward_ste.py ]]; then
+    echo "$(date -Is) STE_OK 126"
+else
+    echo "$(date -Is) DIRECTION_OK $((count*2))"
+fi
