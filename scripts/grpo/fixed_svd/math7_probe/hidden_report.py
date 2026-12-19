@@ -6,26 +6,25 @@ import csv
 import json
 import sys
 
-steps = [100, 170, 200]
 modes = ['fp4', 'bf16']
-pairs = [(170,100),(200,100),(200,170)]
 
 
-def pack():
+def pack(compare=True):
     prior = Path('../math7-grad-1219/kc3')
     assert 'HIDDEN_OK 252' in Path('queue.log').read_text()
     old = {}
-    for rank in range(8):
+    for rank in range(8 if compare else 0):
         for line in (prior / f'rank-{rank}.jsonl').read_text().splitlines():
             d = json.loads(line)
             if d['fixed'] and d['mode'] in modes:
                 old[d['step'], d['mode'], d['idx']] = d['norm']
-    assert len(old)==252
+    assert not compare or len(old)==252
     data = []
     for rank in range(3):
         for line in Path(f'hidden-{rank}.jsonl').read_text().splitlines():
             r = json.loads(line)
-            r['prior'] = old.pop((r['step'],r['mode'],r['idx']))
+            if compare:
+                r['prior'] = old.pop((r['step'],r['mode'],r['idx']))
             data.append(r)
     assert not old
     Path('paired.json').write_text(json.dumps(data, separators=(',',':')))
@@ -33,6 +32,10 @@ def pack():
 
 def report(src, out):
     records = json.loads(src.read_text())
+    steps = sorted({d['step'] for d in records})
+    assert steps in ([100,170,200],[100,200,400])
+    a,b,c = steps
+    pairs = [(b,a),(c,a),(c,b)]
     ids = sorted({d['idx'] for d in records})
     assert len(ids)==42 and len(records)==252
     data = {}
@@ -49,7 +52,7 @@ def report(src, out):
     bands += [(0,0,'h0'),(28,28,'h28')]
     rows = []
     for m in modes:
-        for s in steps:
+        for s in steps if 'prior' in records[0] else []:
             e = [abs(data[s,m,i]['param']/data[s,m,i]['prior']-1) for i in ids]
             print('parameter norm discrepancy',m,s,median(e),max(e))
         for a,b,label in bands:
@@ -75,7 +78,7 @@ def report(src, out):
 
 
 if __name__=='__main__':
-    if sys.argv[1]=='pack':
-        pack()
+    if sys.argv[1] in ('pack','pack15'):
+        pack(sys.argv[1]=='pack')
     else:
         report(Path(sys.argv[1]),Path(sys.argv[2]))

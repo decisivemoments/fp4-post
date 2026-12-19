@@ -25,7 +25,9 @@ from rollout_cuda_graph import generate_with_cuda_graph
 src = Path(os.environ['SOURCE'])
 base = Path(os.environ['BASE'])
 out = Path.cwd()
-steps = (100, 170, 200)
+math15 = base.name == 'Qwen2.5-Math-1.5B'
+steps = (100, 200, 400) if math15 else (100, 170, 200)
+data_dir = src.parents[1]/'ppu-deepmath-boxed-1216/train-data' if math15 else src/'train-data'
 modes = ('fp4', 'fp4_repeat', 'bf16', 'fp4_bwd16')
 profile = src / 'kall.pt'
 start = time.monotonic()
@@ -87,7 +89,7 @@ def load(step, check=False):
 
 
 def panel():
-    table = pq.read_table(src/'train-data/train.parquet', columns=['prompt','solution'])
+    table = pq.read_table(data_dir/'train.parquet', columns=['prompt','solution'])
     excl = set(json.loads((src/'manifest.json').read_text())['calibration'])
     assert len(excl) == 256 and len(table) == 100435
     ids = random.Random(1219).sample([i for i in range(len(table)) if i not in excl], 64)
@@ -105,9 +107,9 @@ def prompts(tok, table, ids):
 
 
 def check(require_all):
-    validate(src/'train-data')
+    validate(data_dir)
     check_file(src/'manifest.json', CAL)
-    check_file(profile, '7919ab1ba42d8412f7a70cc67c638b41bf7c30ef222c4ec1bdc492e5dcfa19f6')
+    check_file(profile, 'd29759b343df1632758a1e31a340e2daf6db8bae7eefe413158f6f755f8ab469' if math15 else '7919ab1ba42d8412f7a70cc67c638b41bf7c30ef222c4ec1bdc492e5dcfa19f6')
     check_reward(custom_accuracy_reward)
     kw = {'attention_mask': torch.tensor([[0,0,1,1],[0,1,1,1]])}
     align_positions(torch.nn.Identity(), (), kw)

@@ -3,20 +3,28 @@ set -eo pipefail
 w=$1
 out=$PWD
 [[ -n $TMUX && $(hostname) == kvcache3--* ]]
-export SOURCE=$w/fp4-post/outputs/grpo/ppu-math7-base-1218 BASE=$w/Qwen2.5-Math-7B
-export PANEL=$SOURCE/../math7-grad-1219/kc3
-[[ $(cat "$SOURCE/commit") == c8bf0dc996eaf5e4139e5106c83dcaea42d5234f ]]
+root=$w/fp4-post/outputs/grpo
+export PANEL=$root/math7-grad-1219/kc3
+if [[ ${2:-7} == 1.5 ]]; then
+    export SOURCE=$root/ppu-math15-base-1218/test BASE=$w/Qwen2.5-Math-1.5B
+    [[ $(cat "$SOURCE/commit") == 17800b1d8c5e2c311aa04d57611c080ff737c8f5 ]]
+    cmp "$BASE/tokenizer.json" "$w/Qwen2.5-Math-7B/tokenizer.json"
+else
+    [[ ${2:-7} == 7 ]]
+    export SOURCE=$root/ppu-math7-base-1218 BASE=$w/Qwen2.5-Math-7B
+    [[ $(cat "$SOURCE/commit") == c8bf0dc996eaf5e4139e5106c83dcaea42d5234f ]]
+fi
 cd "$w"
 source runtime/activate-fp4-ppu.sh
 cd "$out"
 code=$SOURCE/code
-export PYTHONPATH="$code/tools:$code/src:$code/src/grpo:$code:$SOURCE/../ppu-qad-qwen3-0p6-2026-12-11/dependencies/tb-python:/tmp/fp4-qad-20261211-deps:${PYTHONPATH:-}"
+export PYTHONPATH="$code/tools:$code/src:$code/src/grpo:$code:$root/ppu-qad-qwen3-0p6-2026-12-11/dependencies/tb-python:/tmp/fp4-qad-20261211-deps:${PYTHONPATH:-}"
 export OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 HF_HUB_OFFLINE=1 TOKENIZERS_PARALLELISM=false
 py=$w/runtime/envs/fp4-ppu/bin/python
 trap 'rc=$?; echo "$(date -Is) exit $rc"' EXIT
 echo "$(date -Is) $(hostname) $(cat commit)"
 sha256sum -c probe.sha256
-cmp probe/probe.py "$PANEL/probe/probe.py"
+echo 6e02259aea225ff165e0bb5b06dde96460ed6cd81d5bab4d920ea4146b78cba6 "$PANEL/probe/probe.py" | sha256sum -c -
 (cd "$PANEL"; sha256sum -c panel.sha256)
 CUDA_VISIBLE_DEVICES="" "$py" -u probe/hidden.py check
 cards=(0 2 3)
