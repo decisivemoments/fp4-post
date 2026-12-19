@@ -25,9 +25,10 @@ from rollout_cuda_graph import generate_with_cuda_graph
 src = Path(os.environ['SOURCE'])
 base = Path(os.environ['BASE'])
 out = Path.cwd()
+q06 = base.name == 'Qwen3-0.6B'
 math15 = base.name == 'Qwen2.5-Math-1.5B'
-steps = (100, 200, 400) if math15 else (100, 170, 200)
-data_dir = src.parents[1]/'ppu-deepmath-boxed-1216/train-data' if math15 else src/'train-data'
+steps = (100, 200, 400, 1000) if q06 else (100, 200, 400) if math15 else (100, 170, 200)
+data_dir = src.parents[1]/'ppu-deepmath-boxed-1216/train-data' if math15 else src.parent/'ppu-deepmath-boxed-1216/train-data' if q06 else src/'train-data'
 modes = ('fp4', 'fp4_repeat', 'bf16', 'fp4_bwd16')
 profile = src / 'kall.pt'
 start = time.monotonic()
@@ -39,6 +40,8 @@ def log(*args):
 
 def checkpoint(step):
     parent = 'retained-170' if step == 170 else 'batch-64/train'
+    if q06 and step == 1000:
+        parent = "resume950/train"
     path = src / parent / f'checkpoint-{step}'
     assert signature(path, step, 8), path
     return path
@@ -60,7 +63,7 @@ def split(layer):
 def load(step, check=False):
     ck = checkpoint(step)
     cfg = AutoConfig.from_pretrained(base, local_files_only=True)
-    assert cfg.attention_dropout == 0 and cfg.eos_token_id == 151643
+    assert cfg.attention_dropout == 0 and cfg.eos_token_id == (151645 if q06 else 151643)
     args = MetisArgs(enable_activation_svd=False, enable_backward_svd=False,
                      cache_quantized_weight=True, te_backward_sr=True)
     args.device = 'meta'
@@ -75,6 +78,10 @@ def load(step, check=False):
     else:
         with safe_open(str(ck/'model.safetensors'), framework='pt', device='cpu') as f:
             idx = {k:'model.safetensors' for k in f.keys()}
+    if q06:
+        assert cfg.tie_word_embeddings and 'model.embed_tokens.weight' in idx
+        if 'lm_head.weight' not in idx:
+            del expected['lm_head.weight']
     assert expected.keys() == idx.keys(), list(expected.keys() ^ idx.keys())[:10]
     state = {}
     for shard in sorted(set(idx.values())):
@@ -85,7 +92,14 @@ def load(step, check=False):
                 if not check:
                     state[k] = f.get_tensor(k).to(device='cuda', dtype=torch.bfloat16)
     if not check:
+        if q06:
+            emb = state['model.embed_tokens.weight']
+            assert torch.equal(state.get('lm_head.weight',emb),emb)
+            state['lm_head.weight'] = emb
         model.load_state_dict(state, strict=True, assign=True)
+        if q06:
+            model.tie_weights()
+            assert model.lm_head.weight is model.model.embed_tokens.weight
         model.cuda()
     install_fixed_qdq_svd(model, profile, aligned_backward=True, aligned_forward=True)
     model.register_forward_pre_hook(align_positions, with_kwargs=True)
@@ -99,11 +113,16 @@ def panel():
     assert len(excl) == 256 and len(table) == 100435
     ids = random.Random(1219).sample([i for i in range(len(table)) if i not in excl], 64)
     tok = AutoTokenizer.from_pretrained(base, local_files_only=True, padding_side='left')
-    assert tok.eos_token_id == 151643
+    if q06:
+        from qwen_protocol import check_tokens
+        check_tokens(tok)
+    else:
+        assert tok.eos_token_id == 151643
     return tok, table, ids
 
 
 def prompts(tok, table, ids):
+    assert not q06  # Qwen3 only replays the saved Math panel.
     x = tok.apply_chat_template([table['prompt'][i].as_py() for i in ids], tokenize=True,
                                 padding=True, add_generation_prompt=True, return_tensors='pt',
                                 return_dict=True)
@@ -114,13 +133,14 @@ def prompts(tok, table, ids):
 def check(require_all):
     validate(data_dir)
     check_file(src/'manifest.json', CAL)
-    check_file(profile, 'd29759b343df1632758a1e31a340e2daf6db8bae7eefe413158f6f755f8ab469' if math15 else '7919ab1ba42d8412f7a70cc67c638b41bf7c30ef222c4ec1bdc492e5dcfa19f6')
+    check_file(profile, 'e7f9c62aa6bc606d858766fd9fefbe42da2d07c5379bb0847843cfbbb8232f1f' if q06 else 'd29759b343df1632758a1e31a340e2daf6db8bae7eefe413158f6f755f8ab469' if math15 else '7919ab1ba42d8412f7a70cc67c638b41bf7c30ef222c4ec1bdc492e5dcfa19f6')
     check_reward(custom_accuracy_reward)
     kw = {'attention_mask': torch.tensor([[0,0,1,1],[0,1,1,1]])}
     align_positions(torch.nn.Identity(), (), kw)
     assert kw['position_ids'].tolist() == [[1,1,0,1],[1,0,1,2]]
     tok, table, ids = panel()
-    prompts(tok, table, ids)
+    if not q06:
+        prompts(tok, table, ids)
     log('panel', len(ids), hashlib.sha256(json.dumps(ids).encode()).hexdigest())
     for step in steps:
         if step == 200 and not require_all and not (src/'batch-64/train/checkpoint-200').exists():

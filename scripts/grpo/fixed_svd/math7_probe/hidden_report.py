@@ -9,9 +9,9 @@ import sys
 modes = ['fp4', 'bf16']
 
 
-def pack(compare=True):
+def pack(compare=True, count=252):
     prior = Path('../math7-grad-1219/kc3')
-    assert 'HIDDEN_OK 252' in Path('queue.log').read_text()
+    assert f'HIDDEN_OK {count}' in Path('queue.log').read_text()
     old = {}
     for rank in range(8 if compare else 0):
         for line in (prior / f'rank-{rank}.jsonl').read_text().splitlines():
@@ -33,11 +33,11 @@ def pack(compare=True):
 def report(src, out):
     records = json.loads(src.read_text())
     steps = sorted({d['step'] for d in records})
-    assert steps in ([100,170,200],[100,200,400])
-    a,b,c = steps
-    pairs = [(b,a),(c,a),(c,b)]
+    assert steps in ([100,170,200],[100,200,400],[100,200,400,1000])
+    a,b,c = steps[:3]
+    pairs = [(b,a),(c,a),(c,b)] + [(s,t) for s in steps[3:] for t in steps[:3]]
     ids = sorted({d['idx'] for d in records})
-    assert len(ids)==42 and len(records)==252
+    assert len(ids)==42 and len(records)==42*len(steps)*len(modes)
     data = {}
     for d in records:
         key = (d['step'], d['mode'], d['idx'])
@@ -78,7 +78,7 @@ def report(src, out):
 
 
 if __name__=='__main__':
-    if sys.argv[1] in ('pack','pack15'):
-        pack(sys.argv[1]=='pack')
+    if sys.argv[1] in ('pack','pack15','pack06'):
+        pack(sys.argv[1]=='pack',336 if sys.argv[1]=='pack06' else 252)
     else:
         report(Path(sys.argv[1]),Path(sys.argv[2]))

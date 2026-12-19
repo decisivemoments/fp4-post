@@ -51,6 +51,7 @@ def observe(model, row, mode, dz, step):
 def run(rank):
     assert torch.cuda.device_count()==1
     batch=rows()[rank::3]
+    total=len(batch)*len(p.steps)*len(modes)
     refs={}
     start=time.monotonic()
     with Path(f'hidden-{rank}.jsonl').open('x') as f:
@@ -68,16 +69,22 @@ def run(rank):
                     assert row['idx'] in refs
                     print(json.dumps(rec,allow_nan=False),file=f,flush=True)
                     done+=1
-                    p.log(rank,done,'/84',step,mode,row['idx'],rec['param'],'eta_s',round((time.monotonic()-start)*(84-done)/done))
+                    p.log(rank,done,f'/{total}',step,mode,row['idx'],rec['param'],'eta_s',round((time.monotonic()-start)*(total-done)/done))
             del model
             torch.cuda.empty_cache()
-        assert done==84
+        assert done==total
 
 
 if __name__=='__main__':
     if sys.argv[1]=='check':
         p.check(True)
-        assert {r['idx'] for r in rows()} < set(p.panel()[2])
+        tok, _, ids = p.panel()
+        assert {r['idx'] for r in rows()} < set(ids)
+        if p.q06:
+            old = p.AutoTokenizer.from_pretrained(p.base.parent/'Qwen2.5-Math-7B',local_files_only=True)
+            used = sorted({v for r in rows() for a in [r['prompt'],*r['tokens']] for v in a})
+            assert tok.convert_ids_to_tokens(used) == old.convert_ids_to_tokens(used)
+            print('TOKEN_IDS_OK',len(used))
         print('MIXED_OK 42')
     else:
         run(int(sys.argv[1]))

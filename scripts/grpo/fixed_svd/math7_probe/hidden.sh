@@ -5,7 +5,12 @@ out=$PWD
 [[ -n $TMUX && $(hostname) == kvcache3--* ]]
 root=$w/fp4-post/outputs/grpo
 export PANEL=$root/math7-grad-1219/kc3
-if [[ ${2:-7} == 1.5 ]]; then
+count=252
+if [[ ${2:-7} == 0.6 ]]; then
+    export SOURCE=$root/ppu-q06-aligned-post2-1217-1 BASE=$w/Qwen3-0.6B
+    [[ $(cat "$SOURCE/commit") == 04845dc1889e77d9286d7b72548815610be53642 ]]
+    count=336
+elif [[ ${2:-7} == 1.5 ]]; then
     export SOURCE=$root/ppu-math15-base-1218/test BASE=$w/Qwen2.5-Math-1.5B
     [[ $(cat "$SOURCE/commit") == 17800b1d8c5e2c311aa04d57611c080ff737c8f5 ]]
     cmp "$BASE/tokenizer.json" "$w/Qwen2.5-Math-7B/tokenizer.json"
@@ -40,4 +45,4 @@ done
 failed=0
 for pid in "${pids[@]}"; do wait "$pid" || failed=1; done
 [[ $failed == 0 ]]
-echo "$(date -Is) HIDDEN_OK 252"
+echo "$(date -Is) HIDDEN_OK $count"
