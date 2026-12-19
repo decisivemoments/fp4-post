@@ -69,7 +69,12 @@ def load(step, check=False):
                                                 attn_implementation='sdpa')
         model = replace_model_with_metis(model, args)
     expected = model.state_dict()
-    idx = json.loads((ck/'model.safetensors.index.json').read_text())['weight_map']
+    index = ck/'model.safetensors.index.json'
+    if index.exists():
+        idx = json.loads(index.read_text())['weight_map']
+    else:
+        with safe_open(str(ck/'model.safetensors'), framework='pt', device='cpu') as f:
+            idx = {k:'model.safetensors' for k in f.keys()}
     assert expected.keys() == idx.keys(), list(expected.keys() ^ idx.keys())[:10]
     state = {}
     for shard in sorted(set(idx.values())):
