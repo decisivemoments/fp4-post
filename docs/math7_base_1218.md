@@ -85,3 +85,18 @@ tmux new -ds m7-replay -c "$p" "bash probe/run.sh $w run kc3 >queue.log 2>&1"
 在 kc3 下查看 queue.log、generate-*.log 和 replay-*.log。最终以 SUMMARY_OK 和 summary.csv 为准。
 
 18:58:29，前三片已生成 24 题，其中 16 题有组内奖励差异。rank-0/1/2.jsonl 各 39/41/32 条，前两片进入 170 步，尚无完整对照。
+
+## 12 月 19 日 19:53 上海时间，post3 生成阶段 OOM
+
+batch-64/run.log 已完成 218 步，梯度 1.6427，奖励 60.55%，截断 5.08%。第 219 步 rank 0 的 _generate_single_turn 调用 MLP 前向，在 bitlinear.py:856 的共享激活量化进入 aligned_backward.py:19 的确定性 operand，申请 10.96 GiB 时仅剩 7.16 GiB，另有 PyTorch 保留未分配 15.06 GiB。queue.log 19:53:23 退出 1。guard.log 19:08:25 确认 210，211–218 需重算。保留 batch-64 原目录。
+
+[恢复脚本](../scripts/grpo/boxed/resume_post3_210.sh) a388b2c 在独立 resume210 下复制 c8bf0dc 快照，沿用同一批量、学习率调度、校准及数据。仅对大于 33554432 个元素的固定中心化激活按 1024 行分块，每块复用原峰值锚点，维持 1×16 分组与确定性舍入。queue.log 中两组 BF16 输入 9379×3584、1788×18944 逐元素 EQUAL。未改反向、权重量化和训练批量。DeepSpeed 加载原模型和优化器，校验 scheduler.pt 摘要后使用已核对的 LambdaLR 标量状态，核对 210 步两组学习率 8.661567877629063e-7。原训练日志与续跑日志按 210 步切分。
+
+```bash
+r=$w/fp4-post/outputs/grpo/ppu-math7-base-1218
+tmux new -ds m7-resume -c "$r/resume210" "bash launch.sh $w >queue.log 2>&1"
+```
+
+19:57:05 kvcache3 的 math7-grad-1219/kc3/queue.log 报 SUMMARY_OK 42，退出 0，汇总 summary.csv。42 道组内奖励有差异的题目，按 rank-*.jsonl 对每题固定 100 步 FP4 输出梯度，170/100、200/100、200/170 的参数梯度范数逐题比值中位数，FP4 为 3.25、4.55、1.41，重复为 3.50、4.38、1.34，FP4 配 BF16 反向乘法为 3.54、4.51、1.44，BF16 为 10.32、4.01、0.37。该结果是固定轨迹诊断，与本次生成显存峰值分开解释。
+
+20:00 八进程 BOXED_REWARD_OK，仍在初始化。远端 m7-verify 运行 resume210/verify.sh，写入 verify.log，依次检查 RESUME210、211、219、guard 确认 220；不干预训练。
