@@ -48,3 +48,25 @@ tmux new -ds math7-base "bash $r/code/scripts/grpo/boxed/math7.sh $w $r profiled
 22:35:51 上海时间，post3 的 probe-8/run.log 完成独立一步，梯度 0.73865，奖励 18.36%，截断 32.42%，耗时 312.74 秒。queue.log 和八份 peak 文件显示最大已分配 51.57 GiB、预留 70.68 GiB。选择每卡 8、累积 8、生成间隔 8。正式训练从 Base 重载，batch-64/command.sh 核实 1569 步，22:44:14 batch-64/run.log 仍在初始化，无 Traceback，正式更新 0。按试跑步耗约 136.3 小时、1090 卡时，不含初始化与存盘，待稳态核对。
 
 2026-12-19 00:00 上海时间，post3 的 batch-64/run.log 完成 12/1569 步，guard.log 于 18 日 23:46:06 确认 checkpoint-10。前 10 步梯度中位数 0.64175，奖励均值 27.03%，截断均值 27.13%，平均步耗 305.92 秒。日志出现两条 Timeout during comparison，之后继续更新，第 12 步梯度 0.54778，奖励 41.60%，截断 25.39%，步耗 378.32 秒。尚不能判断长程稳定性。
+
+## 12 月 19 日第 170 步断点与回放准备
+
+上海时间 15:17:49，post3 的 math7-base 仍按原参数训练。在 outputs/grpo/ppu-math7-base-1218 内由服务器 tmux keep170 执行以下操作。使用独立目录的硬链接保留原文件，防止滚动删除。两个路径共享文件内容，不能防止原地写入或存储故障。
+
+```bash
+mkdir retained-170
+cp -al batch-64/train/checkpoint-170 retained-170/
+```
+
+keep170.log 显示 116 GiB。所有原文件与保留文件的 inode 相同，guard_grpo_checkpoints.signature 核对第 170 步、四片模型、八份 RNG、八份 ZeRO 优化器及其他必要状态，retained-170/verified.log 为 VERIFIED 25。没有做优化器恢复。第 164、170 步裁剪前梯度 3.267、3.079，第 171 步 1.030。200 步是复查点，训练目标仍为 1569，不自动暂停或启动回放。
+
+[回放脚本](../scripts/grpo/fixed_svd/math7_probe)放在共享盘 outputs/grpo/math7-grad-1219/probe，使用原训练的 c8bf0dc 快照和 kall.pt。probe.sha256 核对脚本。首次 CPU 预检发现残差层类型错误，见 check-original.log，修正为 LinearLowbit 并保留 QKV 偏置。15:22:16 check.log 退出 0。核对 boxed-v1、256 道校准题摘要、固定统计、奖励正负例、位置、模板、100 与 170 步各 927 个张量的名称和形状。未执行整模型实卡回放。200 步待生成。report.py 本地合成测试通过 720 行。
+
+在共享工作区 w 下，p 为上述 math7-grad-1219 的绝对路径。仅执行了第一条命令。第二条须等后续决定且在空闲八卡上执行，会检查第 200 步断点及三组参数形状。
+
+```bash
+tmux new -ds m7-check -c "$p" "bash probe/run.sh $w check >check.log 2>&1"
+tmux new -ds m7-replay -c "$p" "bash probe/run.sh $w run >queue.log 2>&1"
+```
+
+用第 100 步模型对 64 道固定训练池题目各采 8 条，排除校准题。种子 1219，最大长度 1024，EOS 151643。冻结题目、回答、掩码、奖励及组内标准化优势。只反传奖励有差异的题。逐题按有效回答 token 数归一化，比较 BF16、对齐的 FP4 前向配 BF16 反向乘法（保留截幅导数）、训练版 FP4 前反向及改随机舍入种子的重复。每种方法比较当前输出梯度与固定第 100 步 FP4 输出梯度。无优化器，记录分层能量和裁剪前范数。这是固定样本敏感性诊断，无法复现当时第 164 或 170 步整批随机轨迹。预期文件为 panel-*.json、generate-*.log、replay-*.log、rank-*.jsonl 和 summary.csv。
