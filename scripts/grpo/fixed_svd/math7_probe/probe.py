@@ -132,7 +132,7 @@ def prompts(tok, table, ids):
 
 def check(require_all):
     validate(data_dir)
-    check_file(src/'manifest.json', CAL)
+    check_file(src/'manifest.json', 'a008b100f8310778b0a65d3466266bdee910ef419bd8a710ce408ed95dd79270' if q06 else CAL)
     check_file(profile, 'e7f9c62aa6bc606d858766fd9fefbe42da2d07c5379bb0847843cfbbb8232f1f' if q06 else 'd29759b343df1632758a1e31a340e2daf6db8bae7eefe413158f6f755f8ab469' if math15 else '7919ab1ba42d8412f7a70cc67c638b41bf7c30ef222c4ec1bdc492e5dcfa19f6')
     check_reward(custom_accuracy_reward)
     kw = {'attention_mask': torch.tensor([[0,0,1,1],[0,1,1,1]])}
