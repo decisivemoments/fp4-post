@@ -70,3 +70,18 @@ tmux new -ds m7-replay -c "$p" "bash probe/run.sh $w run >queue.log 2>&1"
 ```
 
 用第 100 步模型对 64 道固定训练池题目各采 8 条，排除校准题。种子 1219，最大长度 1024，EOS 151643。冻结题目、回答、掩码、奖励及组内标准化优势。只反传奖励有差异的题。逐题按有效回答 token 数归一化，比较 BF16、对齐的 FP4 前向配 BF16 反向乘法（保留截幅导数）、训练版 FP4 前反向及改随机舍入种子的重复。每种方法比较当前输出梯度与固定第 100 步 FP4 输出梯度。无优化器，记录分层能量和裁剪前范数。这是固定样本敏感性诊断，无法复现当时第 164 或 170 步整批随机轨迹。预期文件为 panel-*.json、generate-*.log、replay-*.log、rank-*.jsonl 和 summary.csv。
+
+## 12 月 19 日 18:45 上海时间，kvcache3 三卡回放
+
+post3 原训练继续。guard.log 于 18:10:08 确认 checkpoint-200。第 185–204 步裁剪前梯度中位数 1.992，20/20 步超过 1，平均奖励 59.23%，截断率 6.44%。206 步梯度 1.625。
+
+kvcache3 的 1 卡空显存且利用率 100%，4–7 卡运行原 BF16。0、2、3 卡空闲，三卡单独通过 BF16 矩阵乘法。使用 0551431 的 [run.sh](../scripts/grpo/fixed_svd/math7_probe/run.sh)，保留上述 8 个分片的题目和种子，按卡分别处理 0/3/6、1/4/7、2/5，每片独立生成再回放。每卡一个进程。共享盘 math7-grad-1219/check-kc3.log 及 kc3/queue.log 验证三个断点各 927 个张量。18:45:24 开始生成，首轮三卡均已产出回答。
+
+```bash
+p=$w/fp4-post/outputs/grpo/math7-grad-1219/kc3
+tmux new -ds m7-replay -c "$p" "bash probe/run.sh $w run kc3 >queue.log 2>&1"
+```
+
+在 kc3 下查看 queue.log、generate-*.log 和 replay-*.log。最终以 SUMMARY_OK 和 summary.csv 为准。
+
+18:58:29，前三片已生成 24 题，其中 16 题有组内奖励差异。rank-0/1/2.jsonl 各 39/41/32 条，前两片进入 170 步，尚无完整对照。

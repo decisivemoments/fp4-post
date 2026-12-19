@@ -49,3 +49,16 @@ tmux new-session -d -s "aligned-1217-$i" -c "$PWD" "bash $r/code/scripts/grpo/bo
 15:56:53 确认八个进程均记录 POSITION_ALIGNED，完成第 1 步。grad_norm 0.332217，reward 0.087891，截断率 0.265625，entropy 0.568848，step_time 155.15 秒。首步内观察到单卡最高占用 94319 MiB，更新后各卡用量回落。对照 test 首步分别为 0.368883、0.101563、0.201172、耗时 112.81 秒。单步速度和训练指标均不足以推断长期表现。guard.log 确认监听新组 batch-64/train，间隔 10 秒，保留策略同 test。
 
 15:59:06 观察到第 2/1569 步完成，grad_norm 0.431474，学习率 9.9936265e-7，前两步共约 307 秒，八进程继续运行，无 Traceback。按此暂估第 1000 步在 12 月 19 日上午，尚未确认新组首个 checkpoint。第 1000 步属于保留的整百档。
+
+## 12 月 19 日 post2 在 950 步断点恢复
+
+18:08:52 上海时间，ppu-q06-aligned-post2-1217-1/queue.log 退出 1。原 batch-64/run.log 已完成 952 步。rank 1 在 TRL 的 logits / temperature 申请 18.55 GiB，剩余 14.89 GiB，发生 OOM。guard.log 最新确认 950，951–952 的原日志保留，恢复时重算，统计时只拼接原 1–950 与恢复后的 951 起。
+
+[专用脚本](../scripts/grpo/boxed/resume_post2_950.sh) eff3399 使用原 04845dc 快照，验证 inputs.sha256 和 checkpoint-950。原模型、ZeRO、RNG 文件由单独目录软链接引用，复制的 trainer_state.json 只改 train_batch_size。每卡训练 32、累积 2、steps_per_generation 2，维持每次生成和更新 8 × 64 条、64 题、G8、总计 1569 步。微批变化可能改变随机舍入和浮点归约结果。因环境的 Transformers 对旧版 torch 加载 scheduler.pt 有版本限制，核对该文件 SHA-256 和 pickletools 显示的全部标量字段，在 DeepSpeed 加载模型和优化器后恢复对应 LambdaLR 状态，校验步号、训练批量、两组学习率。未改共享环境。
+
+```bash
+r=$w/fp4-post/outputs/grpo/ppu-q06-aligned-post2-1217-1
+tmux new -ds q06-resume -c "$r/resume950" "bash launch.sh $w >queue.log 2>&1"
+```
+
+18:47:41 从 resume950/launch.sh 启动，resume950/run.log 中八份 RESUME950 950 512，两组 LR 均为 3.9451880178457613e-07，八份 POSITION_ALIGNED。18:58 已通过原 OOM 步，951–953 梯度为 0.461、0.565、0.458，第 953 步奖励 36.13%，截断率 4.88%。新断点目录 resume950/train，监控 resume950/guard.log。
