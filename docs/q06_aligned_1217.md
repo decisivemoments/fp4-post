@@ -64,3 +64,5 @@ tmux new -ds q06-resume -c "$r/resume950" "bash launch.sh $w >queue.log 2>&1"
 18:47:41 从 resume950/launch.sh 启动，resume950/run.log 中八份 RESUME950 950 512，两组 LR 均为 3.9451880178457613e-07，八份 POSITION_ALIGNED。18:58 已通过原 OOM 步，951–953 梯度为 0.461、0.565、0.458，第 953 步奖励 36.13%，截断率 4.88%。新断点目录 resume950/train，监控 resume950/guard.log。
 
 12 月 19 日 20:22，post2 已完成 978 步。[Math-7B Mean-only 队列](math7_mean_1219.md) 等待恢复目录 resume950/train/checkpoint-1000 完整后暂停本组并切换，未改动正在运行的脚本或学习率调度。
+
+21:35:49 确认第 1000 步完整，21:35:52 交卡，原会话已结束。主表断点为 ppu-q06-aligned-post2-1217-1/resume950/train/checkpoint-1000。

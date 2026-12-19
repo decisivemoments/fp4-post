@@ -21,3 +21,7 @@ tmux new -ds mean-after1000 -c "$d" "bash code/scripts/grpo/boxed/math7_mean/que
 20:22:02 smoke.log 退出 0。真实 7B 的 196 个未分解投影梯度均非零且有限，单投影对照、缓存刷新、截幅、生成图、位置检查通过。大激活按 1024 行分块、每块带同一固定锚点，两种宽度 3584 和 18944 的结果逐元素相同。单层 down_proj 输入 64 × 1280 × 18944 实测通过。该测试不代表完整八卡训练的显存峰值。
 
 20:22:15 queue.log 确认监听 q06-resume，0.6B 已完成 978 步。等待 resume950/guard.log 确认 checkpoint-1000，再核对断点文件签名稳定和原会话、PID、工作目录，向该 pane 发 Ctrl-C。旧会话退出且设备空闲后才启动八卡。前序异常退出或校验失败时不抢卡。正式日志 batch-64/run.log，断点 batch-64/train/checkpoint-*，guard.log 每 10 秒检查，额外显式保留 100、170、200 步。本地模拟清理测试保留这三档和最新 210，删除 160、180。尚未执行实际交卡。
+
+21:35:49 上海时间，原 post2 resume950/guard.log 确认 checkpoint-1000。21:35:52 新组 queue.log 确认 21 项文件校验，按计划中断旧会话。确认无设备进程后 21:35:58 启动 7B Base Mean-only。21:37 八份 Fixed QDQ Direct、MATCHED_SA_ALIGNED_BACKWARD、NONTHINK_PROMPT_OK，使用 8 × 8 × 8。
+
+21:41:45 核对 batch-64/run.log，八份 POSITION_ALIGNED，已完成第 1/1569 步。梯度范数 0.49946，平均熵 0.42529，奖励 16.21%，截断 35.16%，首步 291.85 秒。
