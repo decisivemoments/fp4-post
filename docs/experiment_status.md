@@ -1,5 +1,7 @@
 # 论文实验状态与排程
 
+12 月 19 日 20:48:04 上海时间，[Pro 6000 Qwen3-1.7B 非思考 B/D](q17_pro_bd_1219.md) 各四卡，Native FP4 双固定，Direct 和 W-SVD rank 64 均选每卡 8 × 累积 8，恒定 1e-6。steps.jsonl 到 B 7、D 6，目标各 1000，前 6 步同题。guard.log 确认第 3 步，前三步位置检查和 41,004 个 token 配对重算通过。
+
 12 月 19 日 20:22 上海时间，[post2 Math-7B Mean-only](math7_mean_1219.md) 已通过 112 组校准比对及 kvcache3 单卡实测。queue.log 确认等待 post2 0.6B 双固定从 978 步到 1000 步完整保存后自动切换，八卡直接量化权重，固定激活均值及中心化 amax，保留 100/170/200 步。post3 W-SVD 续训已到 211 步，待核验 219 步。
 
 12 月 19 日 20:00 上海时间，[post3 Math-7B W-SVD 双固定](math7_base_1218.md) 完成 218 步后，219 步 rollout 激活量化 OOM。19:57:45 从 210 启动恢复队列，保持 8 卡 × 8 × 累积 8。resume210/queue.log 分块量化两项 EQUAL，八进程初始化中，待 verify.log 核实 219。kvcache3 三卡 100/170/200 回放 19:57:05 完成，kc3/queue.log 记录 SUMMARY_OK 42。
