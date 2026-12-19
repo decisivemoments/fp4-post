@@ -1,5 +1,7 @@
 # NVFP4 强化学习后训练硕士论文研究计划
 
+12 月 19 日 20:22 上海时间，[post2 Math-7B Mean-only](math7_mean_1219.md) 已通过 112 组校准比对及 kvcache3 单卡实测。queue.log 确认等待 post2 0.6B 双固定从 978 步到 1000 步完整保存后自动切换，八卡直接量化权重，固定激活均值及中心化 amax，保留 100/170/200 步。post3 W-SVD 续训已到 211 步，待核验 219 步。
+
 12 月 19 日 20:00 上海时间，[post3 Math-7B W-SVD 双固定](math7_base_1218.md) 完成 218 步后，219 步 rollout 激活量化 OOM。19:57:45 从 210 启动恢复队列，保持 8 卡 × 8 × 累积 8。resume210/queue.log 分块量化两项 EQUAL，八进程初始化中，待 verify.log 核实 219。kvcache3 三卡 100/170/200 回放 19:57:05 完成，kc3/queue.log 记录 SUMMARY_OK 42。
 
 12 月 19 日 18:58 上海时间，[post2 0.6B 双固定](q06_aligned_1217.md) 第 953 步 OOM 后从 950 恢复，八卡 32 × 累积 2，保持每步 64 题，resume950/run.log 已通过 953/1569，梯度 0.458。[post3 Math-7B 双固定](math7_base_1218.md)继续，已见 208 步梯度 1.803。kvcache3 卡 0、2、3 在 math7-grad-1219/kc3 回放 100/170/200，首批 24 题已生成，112 条记录，等待汇总。

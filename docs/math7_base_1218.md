@@ -100,3 +100,5 @@ tmux new -ds m7-resume -c "$r/resume210" "bash launch.sh $w >queue.log 2>&1"
 19:57:05 kvcache3 的 math7-grad-1219/kc3/queue.log 报 SUMMARY_OK 42，退出 0，汇总 summary.csv。42 道组内奖励有差异的题目，按 rank-*.jsonl 对每题固定 100 步 FP4 输出梯度，170/100、200/100、200/170 的参数梯度范数逐题比值中位数，FP4 为 3.25、4.55、1.41，重复为 3.50、4.38、1.34，FP4 配 BF16 反向乘法为 3.54、4.51、1.44，BF16 为 10.32、4.01、0.37。该结果是固定轨迹诊断，与本次生成显存峰值分开解释。
 
 20:00 八进程 BOXED_REWARD_OK，仍在初始化。远端 m7-verify 运行 resume210/verify.sh，写入 verify.log，依次检查 RESUME210、211、219、guard 确认 220；不干预训练。
+
+20:17:01 resume210/verify.log 记录 RESUME210 210 512，20:22 已观察到 resume210/run.log 完成第 211 步，尚待 219 验证。原 100、200 和 retained-170 三份断点的 signature 各返回 25 项。
